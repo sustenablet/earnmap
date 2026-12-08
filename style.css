@@ -423,11 +423,35 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .dashboard-progress-summary, .dashboard-month-net { display: grid; gap: 3px; margin: 10px 0; }
 .dashboard-progress-summary small, .dashboard-month-net small, .dashboard-month-totals dt { color: var(--mute); font-size: 12px; }
 .dashboard-progress-summary strong, .dashboard-month-net strong { font-size: clamp(24px, 7vw, 34px); letter-spacing: -.045em; overflow-wrap: anywhere; }
-.dashboard-progress { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
-.dashboard-progress li { display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(63px,max-content); align-items: center; gap: 8px; font-size: 11px; }
-.dashboard-progress li > b { text-align: end; font-variant-numeric: tabular-nums; }
-.dashboard-progress-track { display: block; height: 8px; overflow: hidden; border-radius: 99px; background: #e5e8de; }
-.dashboard-progress-track i { display: block; height: 100%; border-radius: inherit; background: var(--olive); }
+.dashboard-progress-summary { margin: 15px 0 10px; }
+.dashboard-progress { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
+.dashboard-progress button {
+  display: grid;
+  grid-template-rows: 10px auto;
+  align-content: center;
+  gap: 7px;
+  min-height: 44px;
+  font-size: 11px;
+  color: var(--mute);
+  border-radius: 6px;
+}
+.dashboard-progress-segment { height: 10px; border-radius: 3px; background: #e1e5da; }
+.dashboard-progress-segment.earned { background: #a4b192; }
+.dashboard-progress button[aria-pressed="true"] { color: var(--ink); font-weight: 780; }
+.dashboard-progress button[aria-pressed="true"] .dashboard-progress-segment { outline: 1px solid var(--olive); outline-offset: 2px; }
+.dashboard-progress button[aria-pressed="true"] .earned { background: var(--olive); }
+.dashboard-progress-day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  background: #eaeee5;
+  font-size: 13px;
+}
+.dashboard-progress-day b { text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .dashboard-month-net { padding: 14px; border-radius: 14px; background: #e8ede1; }
 .dashboard-month-totals { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 12px 0; }
 .dashboard-month-totals dd { margin: 4px 0 0; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }

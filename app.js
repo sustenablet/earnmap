@@ -318,20 +318,23 @@ function homeBreakdownDetails(key){
 }
 
 const dashboardSlideNames=["Last 7 days","7-day progress","This month"];
-let dashboardSlide=0;
+let dashboardSlide=0, dashboardProgressDate="";
 function dashboardProgress(){
  const end=today(), start=shiftDate(end,-6), range=cashFlow(start,end);
  const days=Array.from({length:7},(_,i)=>{
   const day=shiftDate(start,i);
   return {day,pay:sum(range.incoming.filter(x=>x.date===day),x=>x.amount)};
  });
- const peak=Math.max(1,...days.map(x=>x.pay));
+ const selected=days.find(x=>x.day===dashboardProgressDate)??days[6];
+ const earned=days.filter(x=>x.pay>0).length;
+ const dateLabel=new Date(selected.day+"T12:00:00").toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"});
  return '<div class="home-chart-head"><h2>7-day progress</h2></div>'+
-  '<div class="dashboard-progress-summary"><small>Total income</small><strong>'+m(sum(days,x=>x.pay))+'</strong></div>'+
-  '<ul class="dashboard-progress">'+days.map(({day,pay})=>{
+  '<div class="dashboard-progress-summary"><strong>'+m(sum(days,x=>x.pay))+'</strong><small>Total income · Earned on '+earned+' of 7 days</small></div>'+
+  '<div class="dashboard-progress" role="group" aria-label="Daily income">'+days.map(({day,pay})=>{
    const label=new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"short"});
-   return '<li><span>'+label+'</span><span class="dashboard-progress-track" aria-hidden="true"><i style="width:'+Math.max(0,pay/peak*100)+'%"></i></span><b>'+m(pay)+'</b></li>';
-  }).join("")+'</ul>';
+   return '<button type="button" data-act="dashboard-progress-day" data-id="'+day+'" aria-pressed="'+(day===selected.day)+'" aria-label="'+display(day)+', '+m(pay)+' income"><span class="dashboard-progress-segment'+(pay>0?' earned':'')+'" aria-hidden="true"></span><span>'+label+'</span></button>';
+  }).join("")+'</div>'+
+  '<div class="dashboard-progress-day" aria-live="polite"><span>'+dateLabel+'</span><b>'+m(selected.pay)+'</b></div>';
 }
 function dashboardMonth(){
  const month=monthFigures(0);
@@ -343,7 +346,7 @@ function dashboardMonth(){
 function dashboardCarousel(){
  const contents=[homeTimeline(),dashboardProgress(),dashboardMonth()];
  const slides=contents.map((html,i)=>'<div class="dashboard-slide" role="group" aria-roledescription="slide" aria-label="'+dashboardSlideNames[i]+'"'+(i===dashboardSlide?'':' inert aria-hidden="true"')+'>'+
-  (i===0?'<section id="home-chart" class="home-chart" aria-labelledby="home-chart-title">'+html+'</section>':'<section class="home-chart">'+html+'</section>')+'</div>').join("");
+  (i===0?'<section id="home-chart" class="home-chart" aria-labelledby="home-chart-title">'+html+'</section>':'<section class="home-chart"'+(i===1?' id="dashboard-progress-card"':'')+'>'+html+'</section>')+'</div>').join("");
  return '<section class="dashboard-carousel" aria-label="Dashboard activity" aria-roledescription="carousel"><div id="dashboard-track" class="dashboard-track" tabindex="0" aria-label="Swipe or use the arrow keys to switch activity cards">'+slides+'</div>'+
   '<div class="balance-dots dashboard-dots" aria-label="Switch activity card">'+dashboardSlideNames.map((name,i)=>'<button type="button" data-act="dashboard-slide" data-id="'+i+'" aria-label="Show '+name+'"'+(i===dashboardSlide?' aria-current="true"':'')+'><span></span></button>').join("")+'</div></section>';
 }
@@ -942,6 +945,15 @@ function act(a,id=""){
  }
  if(a==="home-breakdown-view"){selectHomeBreakdown(id);return}
  if(a==="home-breakdown-detail"){homeBreakdownDetails(id);return}
+ if(a==="dashboard-progress-day"){
+  const card=$("dashboard-progress-card");
+  if(card&&okDate(id)){
+   dashboardProgressDate=id;
+   card.innerHTML=dashboardProgress();
+   card.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  }
+  return;
+ }
  if(a==="dashboard-slide"){jumpDashboard(Number(id));return}
  if(a==="home-day"){selectHomeDay(id);return}
  if(a==="home-day-detail"){homeDayDetails(id);return}
