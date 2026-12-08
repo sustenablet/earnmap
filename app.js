@@ -322,6 +322,24 @@ function home(){
  return walletAvatar()+'<section id="home-chart" class="home-chart" aria-labelledby="home-chart-title">'+homeTimeline()+'</section>'+balanceCard()+'<section id="home-breakdown" class="home-breakdown" aria-labelledby="home-breakdown-title">'+homeBreakdown()+'</section>'+section("Accounts",button("See all","accounts","smallaction"))+accountsList()+section("Budget",button("Open","budget","smallaction"))+'<div class="panel">'+(upcoming?item(esc(upcoming.bill.name),display(upcoming.due),m(upcoming.bill.amount),"bill",upcoming.bill.id,"◷"):item("Next bill","No bills scheduled","Add","newbill","","◷"))+'</div>'+section("Amazon Flex",button("Open","routes","smallaction"))+'<div class="panel flexgrid"><div><small>Today</small><b>'+m(sum(t,r=>r.pay))+'</b><small>'+hours(sum(t,r=>r.minutes))+'</small></div><div><small>This week</small><b>'+m(sum(week,r=>r.pay))+'</b><small>'+hours(sum(week,r=>r.minutes))+'</small></div></div>';
 }
 function segments(opts,current,act){return '<div class="segments" role="group">'+opts.map(([v,s])=>'<button type="button" aria-pressed="'+(v===current)+'" data-act="'+act+'" data-id="'+v+'">'+s+'</button>').join("")+'</div>'}
+let routeHistoryView="list", routeCalendarOffset=0;
+const routeBlockItems=blocks=>blocks.slice().reverse().map((r,i)=>item("Route #"+(i+1),hours(r.minutes),m(r.pay),"route",r.id)).join("");
+function routePeriodNav(label,step,older="older",newer="newer"){
+ return '<div class="period line"><button type="button" class="secondary" data-act="'+older+'" aria-label="Previous period">‹</button><b>'+esc(label)+'</b><button type="button" '+(step===0?"disabled ":"")+'class="secondary" data-act="'+newer+'" aria-label="Next period">›</button></div>';
+}
+function routeCalendar(start,end,rows){
+ const all=period==="all", [a,b,label]=all?dates("month",routeCalendarOffset):[start,end];
+ const counts=new Map();
+ for(const row of rows)counts.set(row.date,(counts.get(row.date)??0)+1);
+ const cells=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(day=>'<span class="route-calendar-weekday">'+day+'</span>');
+ const first=new Date(a+"T12:00:00"), leading=(first.getDay()+6)%7;
+ for(let i=0;i<leading;i++)cells.push('<span aria-hidden="true"></span>');
+ for(let day=a;day<=b;day=shiftDate(day,1)){
+  const count=counts.get(day)??0, number=Number(day.slice(-2));
+  cells.push(count?'<button type="button" data-act="route-calendar-day" data-id="'+day+'" aria-label="'+display(day)+', '+count+' '+(count===1?"block":"blocks")+'"><b>'+number+'</b><small>'+count+'</small></button>':'<span class="route-calendar-empty">'+number+'</span>');
+ }
+ return '<div class="panel route-calendar">'+(all?routePeriodNav(label,routeCalendarOffset,"route-calendar-older","route-calendar-newer"):"")+'<div class="route-calendar-grid">'+cells.join("")+'</div></div>';
+}
 let routeHistoryRange="", routeHistoryOpen=new Set();
 function routeDayGroups(rows,rangeKey){
  const days=new Map();
@@ -334,7 +352,7 @@ function routeDayGroups(rows,rangeKey){
  return [...days].map(([d,blocks])=>{
   const day=new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",year:"numeric"});
   const total=m(sum(blocks,r=>r.pay)), work=hours(sum(blocks,r=>r.minutes));
-  const entries=blocks.slice().reverse().map((r,i)=>item("Route #"+(i+1),hours(r.minutes),m(r.pay),"route",r.id)).join("");
+  const entries=routeBlockItems(blocks);
   return '<details class="route-day" data-route-day="'+d+'"'+(routeHistoryOpen.has(d)?" open":"")+'><summary><span><b>'+esc(day)+'</b><small>'+blocks.length+' '+(blocks.length===1?"block":"blocks")+' · '+work+'</small></span><b class="route-day-pay">'+total+'</b><span class="route-day-chevron" aria-hidden="true">'+icon("m7 10 5 5 5-5")+'</span></summary><div class="route-day-entries">'+entries+'</div></details>';
  }).join("");
 }
@@ -379,9 +397,13 @@ function routes(){
    (entries?'<div class="panel">'+entries+'</div>':nothing("No blocks logged today"))+'</section>';
  }
  const [a,b,when]=dates(period,offset),rows=inRange(a,b);
- const controls=segments([["week","Week"],["month","Month"],["all","All time"]],period,"period")+(period==="all"?"":'<div class="period line"><button type="button" class="secondary" data-act="older" aria-label="Previous period">‹</button><small>'+when+'</small><button type="button" '+(offset===0?"disabled ":"")+'class="secondary" data-act="newer" aria-label="Next period">›</button></div>');
- return title+'<div class="routes-history-controls">'+controls+'</div><section class="routes-history" aria-label="Selected period">'+section("Blocks",'<small>'+rows.length+' · '+hours(sum(rows,r=>r.minutes))+' · '+m(sum(rows,r=>r.pay))+'</small>')+
- (rows.length?'<div class="route-day-groups">'+routeDayGroups(rows,a+":"+b)+'</div>':nothing("No blocks logged in this period"))+'</section>';
+ const controls=segments([["week","Week"],["month","Month"],["all","All time"]],period,"period")+
+  (period==="all"?'<div class="route-all-label"><b>All time</b></div>':routePeriodNav(when,offset));
+ const stats='<dl class="routes-metrics route-history-totals"><div><dt>Pay</dt><dd>'+m(sum(rows,r=>r.pay))+'</dd></div><div><dt>Hours</dt><dd>'+hours(sum(rows,r=>r.minutes))+'</dd></div><div><dt>Blocks</dt><dd>'+rows.length+'</dd></div></dl>';
+ const calendar=routeHistoryView==="calendar";
+ const switcher=button(calendar?"List view":"Calendar view","route-history-view","secondary route-view-switch");
+ const blocks=calendar?routeCalendar(a,b,rows):rows.length?'<div class="route-day-groups">'+routeDayGroups(rows,a+":"+b)+'</div>':nothing("No blocks logged in this period");
+ return title+'<div class="routes-history-controls">'+controls+stats+'</div><section class="routes-history" aria-label="Selected period">'+section("Blocks",switcher)+blocks+'</section>';
 }
 function cashFlow(start,end,finish=end){
  const inPeriod=x=>x.date>=start&&x.date<=finish;
@@ -877,6 +899,20 @@ function act(a,id=""){
  if(a==="account-back"){go(accountReturn.page);window.scrollTo(0,accountReturn.y);return}
  if(a==="settings"){settings();return}
  if(a==="route")routeForm(id);
+ else if(a==="route-history-view"){
+  routeHistoryView=routeHistoryView==="list"?"calendar":"list";
+  render();
+  view.querySelector('[data-act="route-history-view"]')?.focus({preventScroll:true});
+ }
+ else if(a==="route-calendar-older"||a==="route-calendar-newer"){
+  routeCalendarOffset=Math.min(0,routeCalendarOffset+(a==="route-calendar-older"?-1:1));
+  render();
+  (view.querySelector('[data-act="'+a+'"]:not(:disabled)')??view.querySelector('[data-act="route-calendar-older"]'))?.focus({preventScroll:true});
+ }
+ else if(a==="route-calendar-day"){
+  const blocks=inRange(id,id);
+  if(blocks.length)open(display(id),'<div class="panel">'+routeBlockItems(blocks)+'</div>');
+ }
  else if(a==="route-mode"){routeMode=id;render();view.querySelector('[data-act="route-mode"]')?.focus({preventScroll:true})}
  else if(a==="period"){period=id;offset=0;render();view.querySelector('[data-act="period"][data-id="'+id+'"]')?.focus({preventScroll:true})}
  else if(a==="older"){offset--;render()}

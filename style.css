@@ -378,3 +378,24 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
   color: var(--mute);
   font-weight: 500;
 }
+
+.route-history-totals {
+  padding: 12px 5px 4px;
+  border-top: 1px solid var(--line);
+}
+.route-all-label { text-align: center; padding: 14px 0; }
+.routes-history .route-view-switch { min-height: 44px; padding-inline: 12px; }
+.route-calendar { padding: 8px; }
+.route-calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; text-align: center; }
+.route-calendar-weekday { padding: 4px 0; font-size: 11px; color: var(--mute); }
+.route-calendar-grid button, .route-calendar-empty {
+  min-height: 44px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  font-size: 13px;
+  border-radius: 8px;
+}
+.route-calendar-grid button { background: #e2ecd9; color: #324624; }
+.route-calendar-grid button small { font-size: 10px; color: inherit; }
+.route-calendar-empty { color: var(--mute); }
