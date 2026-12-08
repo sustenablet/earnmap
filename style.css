@@ -465,3 +465,9 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .paycheck-bill input { width:20px; height:20px; }
 .paycheck-summary { display:grid; gap:8px; padding:12px; }
 .paycheck-summary span { display:flex; justify-content:space-between; gap:12px; }
+
+.paycheck-repeat-row { display:flex; }
+.paycheck-repeat { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding-inline:12px; }
+.paycheck-repeat svg { width:18px; height:18px; }
+#paycheck-frequency:not([hidden]) { display:flex; flex-wrap:wrap; gap:8px; }
+#paycheck-frequency .secondary[aria-pressed="true"] { box-shadow:inset 0 0 0 1px currentColor; }

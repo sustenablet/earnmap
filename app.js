@@ -22,7 +22,7 @@ const validProfile=p=>p==null||(
  typeof p==="object"&&!Array.isArray(p)&&typeof p.name==="string"&&p.name.length<=36&&
  (p.photo===null||(typeof p.photo==="string"&&p.photo.length<=70000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p.photo)))
 );
-const validPaycheck=p=>p==null||(typeof p==="object"&&!Array.isArray(p)&&safeId(p.id)&&p.id.length<=40&&named(p.name)&&isInt(p.estimate,1)&&okDate(p.first));
+const validPaycheck=p=>p==null||(typeof p==="object"&&!Array.isArray(p)&&safeId(p.id)&&p.id.length<=40&&named(p.name)&&isInt(p.estimate,1)&&okDate(p.first)&&(p.frequency===undefined||["weekly","biweekly","monthly"].includes(p.frequency)));
 function valid(d){if(d?.version!==2||!validPaycheck(d.paycheck)||!validProfile(d.profile)||!isList(d.accounts,a=>a&&safeId(a.id)&&named(a.name)&&types.includes(a.type)&&(a.opening===null||isInt(a.opening)),100)||!unique(d.accounts))return false;
  const ids=new Set(d.accounts.map(a=>a.id)), has=id=>ids.has(id), record=o=>o&&safeId(o.id)&&okDate(o.date);
  return (d.flex===null||has(d.flex))&&isList(d.routes,r=>oldRoute(r)&&(r.account===null||has(r.account)))&&unique(d.routes)
@@ -642,7 +642,7 @@ function budgetOverview(){
 function budget(){
  const canSplit=data.accounts.some(a=>unplanned(a.id)>0);
  const plans=data.plans.slice().reverse().sort((a,b)=>b.date.localeCompare(a.date));
- return heading("Budget")+'<div class="budget-actions">'+button("+ Add income","income","secondary budget-in")+button("− Add expense","expense","secondary budget-out")+'</div>'+budgetOverview()+'<div class="budget-section">'+section("Paycheck",button(data.paycheck?"Edit schedule":"+ Set up","paycheck-setup","smallaction"))+(data.paycheck?'<div class="panel">'+item(esc(data.paycheck.name),"Every two weeks",m(data.paycheck.estimate),"paycheck-setup","")+'</div>':"")+'</div>'+'<div class="budget-section">'+section("Bills",button("+ Add bill","newbill","smallaction"))+(data.bills.length?'<div class="panel">'+billRows()+'</div>':nothing("No bills scheduled"))+'</div>'+'<div class="budget-section">'+section("Distributions",canSplit?button("Split Flex pay","planflex","smallaction"):"")+(plans.length?plans.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b class="amount">'+m(p.amount)+'</b></div><small>'+display(p.date)+' · '+(p.direct?"Split deposit":displayName(p.from))+'</small>'+(p.direct?'<div class="line part"><span>'+displayName(p.from)+'<small>'+m(p.amount-sum(p.parts,a=>a.amount))+'</small></span></div>':"")+p.parts.map((a,i)=>'<div class="line part"><span>'+displayName(a.to)+'<small>'+m(a.amount)+(p.direct?"":' · '+(a.moved?"Moved":"Planned"))+'</small></span>'+((p.recordedOnSave||p.direct)?"":button(a.moved?"Undo":"Mark moved","move","",p.id+":"+i))+'</div>').join("")+(!p.direct&&p.parts.length&&p.amount>sum(p.parts,a=>a.amount)?'<small>'+displayName(p.from)+': '+m(p.amount-sum(p.parts,a=>a.amount))+'</small>':"")+button("Remove entry","remove-plan","screen-btn danger",p.id)+'</section>').join(""):nothing("No distributions yet"))+(data.legacy.length?section("Previous payout log")+data.legacy.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b>'+m(p.amount)+'</b></div><small>'+display(p.date)+' · Not included in balances</small>'+p.parts.map((a,i)=>'<div class="line part"><span>'+esc(a.name)+'<small>'+m(a.amount)+'</small></span>'+button(a.done?"Undo":"Mark moved","move-old","",p.id+":"+i)+'</div>').join("")+'</section>').join(""):"")+'</div>';
+ return heading("Budget")+'<div class="budget-actions">'+button("+ Add income","income","secondary budget-in")+button("− Add expense","expense","secondary budget-out")+'</div>'+budgetOverview()+'<div class="budget-section">'+section("Paycheck",button(data.paycheck?"Edit schedule":"+ Set up","paycheck-setup","smallaction"))+(data.paycheck?'<div class="panel">'+item(esc(data.paycheck.name),paycheckFrequencies[data.paycheck.frequency??"biweekly"],m(data.paycheck.estimate),"paycheck-setup","")+'</div>':"")+'</div>'+'<div class="budget-section">'+section("Bills",button("+ Add bill","newbill","smallaction"))+(data.bills.length?'<div class="panel">'+billRows()+'</div>':nothing("No bills scheduled"))+'</div>'+'<div class="budget-section">'+section("Distributions",canSplit?button("Split Flex pay","planflex","smallaction"):"")+(plans.length?plans.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b class="amount">'+m(p.amount)+'</b></div><small>'+display(p.date)+' · '+(p.direct?"Split deposit":displayName(p.from))+'</small>'+(p.direct?'<div class="line part"><span>'+displayName(p.from)+'<small>'+m(p.amount-sum(p.parts,a=>a.amount))+'</small></span></div>':"")+p.parts.map((a,i)=>'<div class="line part"><span>'+displayName(a.to)+'<small>'+m(a.amount)+(p.direct?"":' · '+(a.moved?"Moved":"Planned"))+'</small></span>'+((p.recordedOnSave||p.direct)?"":button(a.moved?"Undo":"Mark moved","move","",p.id+":"+i))+'</div>').join("")+(!p.direct&&p.parts.length&&p.amount>sum(p.parts,a=>a.amount)?'<small>'+displayName(p.from)+': '+m(p.amount-sum(p.parts,a=>a.amount))+'</small>':"")+button("Remove entry","remove-plan","screen-btn danger",p.id)+'</section>').join(""):nothing("No distributions yet"))+(data.legacy.length?section("Previous payout log")+data.legacy.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b>'+m(p.amount)+'</b></div><small>'+display(p.date)+' · Not included in balances</small>'+p.parts.map((a,i)=>'<div class="line part"><span>'+esc(a.name)+'<small>'+m(a.amount)+'</small></span>'+button(a.done?"Undo":"Mark moved","move-old","",p.id+":"+i)+'</div>').join("")+'</section>').join(""):"")+'</div>';
 }
 function accountScreen(){
  const a=ac(focusAccount);if(!a)return heading("Accounts",'<div class="accounttools">'+button("+ Add","newaccount","title-action")+'<button type="button" class="round-action" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 12h3m4 0h9M4 17h11m4 0h1"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button></div>')+accountsList(true)+'<div class="actions">'+button("Transfer","transfer")+button("Record spending","spend")+'</div>';
@@ -762,11 +762,24 @@ function saveFlexDistribution(from,amount,parts){
  return save({...data,plans:[...data.plans,{id:uuid(),kind:"flex",from,source:"Amazon Flex",amount,date,parts:parts.map(a=>({...a,moved:date})),recordedOnSave:true}]},"Split recorded");
 }
 const paycheckId=(p,d)=>"payday-"+p.id+"-"+d;
+const paycheckFrequencies={weekly:"Weekly",biweekly:"Biweekly",monthly:"Monthly"};
+function paycheckOccurrence(p,index){
+ if(index<0)return null;
+ return p.frequency==="monthly"?occurrenceAt({date:p.first},index):shiftDate(p.first,index*(p.frequency==="weekly"?7:14));
+}
+function paycheckIndex(p,asOf){
+ if(asOf<p.first)return -1;
+ if(p.frequency==="monthly"){
+  const months=monthsFrom(p.first,asOf);
+  return paycheckOccurrence(p,months)>asOf?months-1:months;
+ }
+ return Math.floor((Date.parse(asOf)-Date.parse(p.first))/86400000/(p.frequency==="weekly"?7:14));
+}
+function nextPaycheck(p,due){return paycheckOccurrence(p,paycheckIndex(p,due)+1)}
 function paycheckDue(p,asOf=today()){
- if(!p||asOf<p.first)return null;
- const elapsed=Math.floor((Date.parse(asOf)-Date.parse(p.first))/86400000);
- const due=shiftDate(p.first,Math.floor(elapsed/14)*14);
- return data.plans.some(x=>x.id===paycheckId(p,due))?null:due;
+ if(!p)return null;
+ const due=paycheckOccurrence(p,paycheckIndex(p,asOf));
+ return !due||data.plans.some(x=>x.id===paycheckId(p,due))?null:due;
 }
 function paycheckCard(){
  const p=data.paycheck,due=paycheckDue(p);
@@ -775,11 +788,23 @@ function paycheckCard(){
 }
 function paycheckSetup(){
  const p=data.paycheck;
- form("Recurring paycheck",input("name","Paycheck name",{value:p?.name,placeholder:"e.g. Cortag"})+transactionAmountIn(p?(p.estimate/100).toFixed(2):"")+dateIn("First payday",p?.first??today())+'<p class="note">Estimated take-home, every two weeks.</p>',"Save schedule",f=>{
-  const first=f.get("date");if(!okDate(first)||!okDate(shiftDate(first,14)))throw Error("Enter a valid first payday.");
+ let frequency=p?(p.frequency??"biweekly"):"";
+ const repeatIcon=icon("M20 7h-12a4 4 0 0 0-4 4m16-4-3-3m3 3-3 3M4 17h12a4 4 0 0 0 4-4M4 17l3-3m-3 3 3 3");
+ const repeat='<div class="paycheck-repeat-row"><button type="button" class="secondary paycheck-repeat" id="paycheck-repeat" aria-label="Repeat frequency" aria-expanded="false" aria-controls="paycheck-frequency">'+repeatIcon+'<span id="paycheck-frequency-caption">'+(paycheckFrequencies[frequency]??"Choose repeat")+'</span></button></div><div id="paycheck-frequency" role="group" aria-label="Frequency options" hidden>'+Object.entries(paycheckFrequencies).map(([key,name])=>'<button type="button" class="secondary" data-frequency="'+key+'" aria-pressed="'+(frequency===key)+'">'+name+'</button>').join("")+'</div>';
+ form("Recurring paycheck",input("name","Paycheck name",{value:p?.name,placeholder:"e.g. Cortag"})+transactionAmountIn(p?(p.estimate/100).toFixed(2):"")+dateIn("First payday",p?.first??today())+repeat+'<p class="note">Enter your estimated take-home pay.</p>',"Save schedule",f=>{
+  if(!Object.hasOwn(paycheckFrequencies,frequency))throw Error("Choose a repeat frequency.");
+  const first=f.get("date");if(!okDate(first)||!okDate(paycheckOccurrence({first,frequency},1)))throw Error("Enter a valid first payday.");
   const name=textVal(f,"name");if(isFlexSource(name))throw Error("Use Routes to track Amazon Flex pay.");
-  return save({...data,paycheck:{id:p?.id??uuid(),name,estimate:moneyVal(f,"amount"),first}},"Paycheck schedule saved");
+  return save({...data,paycheck:{id:p?.id??uuid(),name,estimate:moneyVal(f,"amount"),first,frequency}},"Paycheck schedule saved");
  });
+ const toggle=$("paycheck-repeat"), options=$("paycheck-frequency");
+ const expanded=open=>{options.hidden=!open;toggle.setAttribute("aria-expanded",String(open));};
+ toggle.onclick=()=>expanded(options.hidden);
+ for(const option of options.querySelectorAll("[data-frequency]"))option.onclick=()=>{
+  frequency=option.dataset.frequency;$("paycheck-frequency-caption").textContent=paycheckFrequencies[frequency];
+  for(const row of options.querySelectorAll("[data-frequency]"))row.setAttribute("aria-pressed",String(row===option));
+  expanded(false);toggle.focus();err("");
+ };
  if(p)$("editor").insertAdjacentHTML("beforeend",button("Remove schedule","paycheck-remove","screen-btn danger"));
 }
 function paycheckReceive(due,draft){
@@ -790,15 +815,15 @@ function paycheckReceive(due,draft){
  $("editor").insertAdjacentHTML("beforeend",'<button type="button" class="screen-btn" id="paycheck-later">Not yet</button>');
  $("paycheck-later").onclick=()=>sheet.close();
 }
-function paycheckBillOptions(due){
- const cutoff=shiftDate(due,13);
+function paycheckBillOptions(p,due){
+ const cutoff=shiftDate(nextPaycheck(p,due),-1);
  return data.bills.flatMap(b=>{
   const count=owedThrough(b,cutoff),first=count?billDue(b):null;
   return first?[{id:b.id,name:b.name,first,count,amount:b.amount*count}]:[];
  }).sort((a,b)=>a.first.localeCompare(b.first));
 }
 function paycheckBills(d){
- const rows=paycheckBillOptions(d.due), next=shiftDate(d.due,14);
+ const rows=paycheckBillOptions(d.p,d.due), next=nextPaycheck(d.p,d.due);
  const choices=rows.map(b=>'<label class="paycheck-bill"><input type="checkbox" name="bill" value="'+esc(b.id)+'"'+(d.selected?.includes(b.id)?" checked":"")+'><span><b>'+esc(b.name)+'</b><small>'+shortDate(b.first)+(b.first<today()?" · Overdue":"")+(b.count>1?" · "+b.count+" payments":"")+'</small></span><strong>'+m(b.amount)+'</strong></label>').join("");
  form("Bills before next payday",'<button type="button" id="paycheck-back" class="screen-btn">‹ Back</button><p class="note">Next payday: '+shortDate(next)+' · Select bills to set money aside.</p>'+(choices||nothing("No unpaid bills before then"))+'<div class="panel paycheck-summary"><span>Set aside <b id="paycheck-reserved">'+m(0)+'</b></span><span>Left to distribute <b id="paycheck-rest">'+m(d.amount)+'</b></span></div>',"Distribute paycheck",f=>{
   const selected=f.getAll("bill"),reserved=sum(rows.filter(b=>selected.includes(b.id)),b=>b.amount);
@@ -819,8 +844,8 @@ function paycheckDistribute(d){
   (distribution?'<button type="button" class="secondary" id="paycheck-split" aria-expanded="false">Split '+m(remainder)+' across accounts</button><div id="paycheck-split-fields" hidden>'+data.accounts.map(x=>input("split-"+x.id,esc(x.name)+" ($)",{type:"number",optional:true})).join("")+'</div>':"");
  let split=false;
  form("Distribute paycheck",'<button type="button" id="paycheck-back" class="screen-btn">‹ Back</button><p class="note">'+m(d.amount)+' received'+(d.reserved?' · Setting money aside does not mark bills paid.':'')+'</p>'+fields,"Save paycheck",f=>{
-  if(!data.paycheck||data.paycheck.id!==d.p.id||paycheckDue(data.paycheck)!==d.due)throw Error("This paycheck is no longer pending.");
-  if(sum(paycheckBillOptions(d.due).filter(b=>d.selected.includes(b.id)),b=>b.amount)!==d.reserved){paycheckBills(d);return false;}
+  if(!data.paycheck||data.paycheck.id!==d.p.id||data.paycheck.frequency!==d.p.frequency||data.paycheck.first!==d.p.first||paycheckDue(data.paycheck)!==d.due)throw Error("This paycheck is no longer pending.");
+  if(sum(paycheckBillOptions(d.p,d.due).filter(b=>d.selected.includes(b.id)),b=>b.amount)!==d.reserved){paycheckBills(d);return false;}
   const amounts=new Map(),add=(id,n)=>{if(n>0)amounts.set(id,(amounts.get(id)??0)+n)};
   if(d.reserved)add(accountVal(f,"billAccount"),d.reserved);
   if(remainder&&!split)add(accountVal(f,"restAccount"),remainder);

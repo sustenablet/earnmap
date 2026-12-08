@@ -18,6 +18,8 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
   await page.locator("nav #budget").click();await page.getByRole("button",{name:"+ Set up",exact:true}).click();
   await d.getByLabel("Paycheck name").fill("Example employer");await d.getByLabel("Amount ($)",{exact:true}).fill("1250");
   await d.getByLabel("First payday").fill("2026-12-11");await press("Save schedule");
+  await d.getByRole("alert").getByText("Choose a repeat frequency.").waitFor();
+  await press("Repeat frequency");await press("Biweekly");await press("Save schedule");
   await page.locator("nav #home").click();assert.equal(await page.getByRole("region",{name:"Payday",exact:true}).count(),0);
   await page.clock.setFixedTime(clock("2026-12-11"));await page.reload();
   const card=page.getByRole("region",{name:"Payday",exact:true});
@@ -36,6 +38,16 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
   const actual=await page.evaluate(()=>{return document.querySelector('[data-balance-index="0"] .bankbalance').textContent;});assert.equal(actual,"$760.00");
   await page.locator("nav #budget").click();await page.getByRole("button",{name:/Overdue bill/}).waitFor();await page.getByRole("button",{name:/Phone bill/}).waitFor();
   await page.clock.setFixedTime(clock("2026-12-25"));await page.locator("nav #home").click();await card.getByText("$1,250.00",{exact:true}).waitFor();
+  await page.locator("nav #budget").click();await page.getByRole("button",{name:"Edit schedule",exact:true}).click();
+  await press("Repeat frequency");await press("Weekly");await press("Save schedule");
+  await page.locator("nav #home").click();await card.getByRole("button",{name:"Review paycheck",exact:true}).click();await press("Review bills");
+  await d.getByText(/Next payday: Jan 1/).waitFor();await press("Close");
+  await page.locator("nav #budget").click();await page.getByRole("button",{name:"Edit schedule",exact:true}).click();
+  await d.getByLabel("First payday").fill("2026-12-31");await press("Repeat frequency");await press("Monthly");await press("Save schedule");
+  await page.clock.setFixedTime(clock("2027-02-28"));await page.locator("nav #home").click();
+  await card.getByText("Feb 28",{exact:true}).waitFor();
+  await card.getByRole("button",{name:"Review paycheck",exact:true}).click();await press("Review bills");
+  await d.getByText(/Next payday: Mar 31/).waitFor();await press("Close");
   assert.deepEqual(errs,[]);console.log("PASS: recurring schedule, editable actual amount, skipped already-paid and next-cycle bills, split, one credit, and no bills marked paid");
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
