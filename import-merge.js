@@ -114,6 +114,7 @@ function mergeEarnmapBackup(current, incoming) {
  const legacy=mergeRows("legacy",incoming.legacy,p=>JSON.stringify([p.date,labelKey(p.source),p.amount,p.parts.map(v=>[labelKey(v.name),v.amount]).sort()]));
  const state={...current,accounts,routes,plans,tx,bills,legacy,flex:current.flex??(incoming.flex===null?null:identity.get(incoming.flex))};
  if(!state.profile&&incoming.profile) state.profile=incoming.profile;
+ if(state.paycheck===undefined&&incoming.paycheck) state.paycheck=incoming.paycheck;
  if(!state.preset.length&&incoming.preset.length) state.preset=incoming.preset;
  if(!valid(state)) throw Error("This import would exceed Earnmap’s limits or create conflicting records.");
  return {state,added,skipped};

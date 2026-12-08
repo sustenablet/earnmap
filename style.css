@@ -456,3 +456,12 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .dashboard-month-totals { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 12px 0; }
 .dashboard-month-totals dd { margin: 4px 0 0; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
 .dashboard-month-link { width: 100%; }
+
+.paycheck-card { margin-block: 14px; }
+.paycheck-amount { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:10px; }
+.paycheck-amount b { display:block; font-size:1.35rem; }
+.paycheck-amount small,.paycheck-bill small { display:block; color:var(--muted,#606361); margin-top:3px; }
+.paycheck-bill { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; min-height:48px; }
+.paycheck-bill input { width:20px; height:20px; }
+.paycheck-summary { display:grid; gap:8px; padding:12px; }
+.paycheck-summary span { display:flex; justify-content:space-between; gap:12px; }

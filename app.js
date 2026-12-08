@@ -22,7 +22,8 @@ const validProfile=p=>p==null||(
  typeof p==="object"&&!Array.isArray(p)&&typeof p.name==="string"&&p.name.length<=36&&
  (p.photo===null||(typeof p.photo==="string"&&p.photo.length<=70000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p.photo)))
 );
-function valid(d){if(d?.version!==2||!validProfile(d.profile)||!isList(d.accounts,a=>a&&safeId(a.id)&&named(a.name)&&types.includes(a.type)&&(a.opening===null||isInt(a.opening)),100)||!unique(d.accounts))return false;
+const validPaycheck=p=>p==null||(typeof p==="object"&&!Array.isArray(p)&&safeId(p.id)&&p.id.length<=40&&named(p.name)&&isInt(p.estimate,1)&&okDate(p.first));
+function valid(d){if(d?.version!==2||!validPaycheck(d.paycheck)||!validProfile(d.profile)||!isList(d.accounts,a=>a&&safeId(a.id)&&named(a.name)&&types.includes(a.type)&&(a.opening===null||isInt(a.opening)),100)||!unique(d.accounts))return false;
  const ids=new Set(d.accounts.map(a=>a.id)), has=id=>ids.has(id), record=o=>o&&safeId(o.id)&&okDate(o.date);
  return (d.flex===null||has(d.flex))&&isList(d.routes,r=>oldRoute(r)&&(r.account===null||has(r.account)))&&unique(d.routes)
  &&isList(d.plans,p=>record(p)&&named(p.source)&&(p.recordedOnSave===undefined||(p.recordedOnSave===true&&p.kind==="flex"&&Array.isArray(p.parts)&&p.parts.every(a=>a&&okDate(a.moved))))&&(p.direct===undefined||(p.direct===true&&p.kind==="income"&&Array.isArray(p.parts)&&p.parts.length>0&&p.parts.every(a=>a&&a.moved===p.date)&&p.parts.reduce((n,a)=>n+a.amount,0)<p.amount))&&has(p.from)&&["income","flex"].includes(p.kind)&&isInt(p.amount,1)&&isList(p.parts,a=>a&&has(a.to)&&a.to!==p.from&&isInt(a.amount,1)&&(a.moved===null||okDate(a.moved)),100)&&new Set(p.parts.map(a=>a.to)).size===p.parts.length&&p.parts.reduce((n,a)=>n+a.amount,0)<=p.amount)&&unique(d.plans)
@@ -377,7 +378,7 @@ function jumpDashboard(index){
 }
 function home(){
  const [a,b]=dates("week"), week=inRange(a,b), d=today(), t=inRange(d,d), upcoming=billsOpen()[0];
- return walletAvatar()+dashboardCarousel()+balanceCard()+'<section id="home-breakdown" class="home-breakdown" aria-labelledby="home-breakdown-title">'+homeBreakdown()+'</section>'+section("Accounts",button("See all","accounts","smallaction"))+accountsList()+section("Budget",button("Open","budget","smallaction"))+'<div class="panel">'+(upcoming?item(esc(upcoming.bill.name),display(upcoming.due),m(upcoming.bill.amount),"bill",upcoming.bill.id,"◷"):item("Next bill","No bills scheduled","Add","newbill","","◷"))+'</div>'+section("Amazon Flex",button("Open","routes","smallaction"))+'<div class="panel flexgrid"><div><small>Today</small><b>'+m(sum(t,r=>r.pay))+'</b><small>'+hours(sum(t,r=>r.minutes))+'</small></div><div><small>This week</small><b>'+m(sum(week,r=>r.pay))+'</b><small>'+hours(sum(week,r=>r.minutes))+'</small></div></div>';
+ return walletAvatar()+dashboardCarousel()+paycheckCard()+balanceCard()+'<section id="home-breakdown" class="home-breakdown" aria-labelledby="home-breakdown-title">'+homeBreakdown()+'</section>'+section("Accounts",button("See all","accounts","smallaction"))+accountsList()+section("Budget",button("Open","budget","smallaction"))+'<div class="panel">'+(upcoming?item(esc(upcoming.bill.name),display(upcoming.due),m(upcoming.bill.amount),"bill",upcoming.bill.id,"◷"):item("Next bill","No bills scheduled","Add","newbill","","◷"))+'</div>'+section("Amazon Flex",button("Open","routes","smallaction"))+'<div class="panel flexgrid"><div><small>Today</small><b>'+m(sum(t,r=>r.pay))+'</b><small>'+hours(sum(t,r=>r.minutes))+'</small></div><div><small>This week</small><b>'+m(sum(week,r=>r.pay))+'</b><small>'+hours(sum(week,r=>r.minutes))+'</small></div></div>';
 }
 function segments(opts,current,act){return '<div class="segments" role="group">'+opts.map(([v,s])=>'<button type="button" aria-pressed="'+(v===current)+'" data-act="'+act+'" data-id="'+v+'">'+s+'</button>').join("")+'</div>'}
 let routeHistoryView="list", routeCalendarOffset=0;
@@ -641,7 +642,7 @@ function budgetOverview(){
 function budget(){
  const canSplit=data.accounts.some(a=>unplanned(a.id)>0);
  const plans=data.plans.slice().reverse().sort((a,b)=>b.date.localeCompare(a.date));
- return heading("Budget")+'<div class="budget-actions">'+button("+ Add income","income","secondary budget-in")+button("− Add expense","expense","secondary budget-out")+'</div>'+budgetOverview()+'<div class="budget-section">'+section("Bills",button("+ Add bill","newbill","smallaction"))+(data.bills.length?'<div class="panel">'+billRows()+'</div>':nothing("No bills scheduled"))+'</div>'+'<div class="budget-section">'+section("Distributions",canSplit?button("Split Flex pay","planflex","smallaction"):"")+(plans.length?plans.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b class="amount">'+m(p.amount)+'</b></div><small>'+display(p.date)+' · '+(p.direct?"Split deposit":displayName(p.from))+'</small>'+(p.direct?'<div class="line part"><span>'+displayName(p.from)+'<small>'+m(p.amount-sum(p.parts,a=>a.amount))+'</small></span></div>':"")+p.parts.map((a,i)=>'<div class="line part"><span>'+displayName(a.to)+'<small>'+m(a.amount)+(p.direct?"":' · '+(a.moved?"Moved":"Planned"))+'</small></span>'+((p.recordedOnSave||p.direct)?"":button(a.moved?"Undo":"Mark moved","move","",p.id+":"+i))+'</div>').join("")+(!p.direct&&p.parts.length&&p.amount>sum(p.parts,a=>a.amount)?'<small>'+displayName(p.from)+': '+m(p.amount-sum(p.parts,a=>a.amount))+'</small>':"")+button("Remove entry","remove-plan","screen-btn danger",p.id)+'</section>').join(""):nothing("No distributions yet"))+(data.legacy.length?section("Previous payout log")+data.legacy.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b>'+m(p.amount)+'</b></div><small>'+display(p.date)+' · Not included in balances</small>'+p.parts.map((a,i)=>'<div class="line part"><span>'+esc(a.name)+'<small>'+m(a.amount)+'</small></span>'+button(a.done?"Undo":"Mark moved","move-old","",p.id+":"+i)+'</div>').join("")+'</section>').join(""):"")+'</div>';
+ return heading("Budget")+'<div class="budget-actions">'+button("+ Add income","income","secondary budget-in")+button("− Add expense","expense","secondary budget-out")+'</div>'+budgetOverview()+'<div class="budget-section">'+section("Paycheck",button(data.paycheck?"Edit schedule":"+ Set up","paycheck-setup","smallaction"))+(data.paycheck?'<div class="panel">'+item(esc(data.paycheck.name),"Every two weeks",m(data.paycheck.estimate),"paycheck-setup","")+'</div>':"")+'</div>'+'<div class="budget-section">'+section("Bills",button("+ Add bill","newbill","smallaction"))+(data.bills.length?'<div class="panel">'+billRows()+'</div>':nothing("No bills scheduled"))+'</div>'+'<div class="budget-section">'+section("Distributions",canSplit?button("Split Flex pay","planflex","smallaction"):"")+(plans.length?plans.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b class="amount">'+m(p.amount)+'</b></div><small>'+display(p.date)+' · '+(p.direct?"Split deposit":displayName(p.from))+'</small>'+(p.direct?'<div class="line part"><span>'+displayName(p.from)+'<small>'+m(p.amount-sum(p.parts,a=>a.amount))+'</small></span></div>':"")+p.parts.map((a,i)=>'<div class="line part"><span>'+displayName(a.to)+'<small>'+m(a.amount)+(p.direct?"":' · '+(a.moved?"Moved":"Planned"))+'</small></span>'+((p.recordedOnSave||p.direct)?"":button(a.moved?"Undo":"Mark moved","move","",p.id+":"+i))+'</div>').join("")+(!p.direct&&p.parts.length&&p.amount>sum(p.parts,a=>a.amount)?'<small>'+displayName(p.from)+': '+m(p.amount-sum(p.parts,a=>a.amount))+'</small>':"")+button("Remove entry","remove-plan","screen-btn danger",p.id)+'</section>').join(""):nothing("No distributions yet"))+(data.legacy.length?section("Previous payout log")+data.legacy.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b>'+m(p.amount)+'</b></div><small>'+display(p.date)+' · Not included in balances</small>'+p.parts.map((a,i)=>'<div class="line part"><span>'+esc(a.name)+'<small>'+m(a.amount)+'</small></span>'+button(a.done?"Undo":"Mark moved","move-old","",p.id+":"+i)+'</div>').join("")+'</section>').join(""):"")+'</div>';
 }
 function accountScreen(){
  const a=ac(focusAccount);if(!a)return heading("Accounts",'<div class="accounttools">'+button("+ Add","newaccount","title-action")+'<button type="button" class="round-action" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 12h3m4 0h9M4 17h11m4 0h1"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button></div>')+accountsList(true)+'<div class="actions">'+button("Transfer","transfer")+button("Record spending","spend")+'</div>';
@@ -760,6 +761,85 @@ function saveFlexDistribution(from,amount,parts){
  const date=today();
  return save({...data,plans:[...data.plans,{id:uuid(),kind:"flex",from,source:"Amazon Flex",amount,date,parts:parts.map(a=>({...a,moved:date})),recordedOnSave:true}]},"Split recorded");
 }
+const paycheckId=(p,d)=>"payday-"+p.id+"-"+d;
+function paycheckDue(p,asOf=today()){
+ if(!p||asOf<p.first)return null;
+ const elapsed=Math.floor((Date.parse(asOf)-Date.parse(p.first))/86400000);
+ const due=shiftDate(p.first,Math.floor(elapsed/14)*14);
+ return data.plans.some(x=>x.id===paycheckId(p,due))?null:due;
+}
+function paycheckCard(){
+ const p=data.paycheck,due=paycheckDue(p);
+ if(!due)return "";
+ return '<section class="home-chart paycheck-card" aria-label="Payday"><div class="home-chart-head"><h2>Did your paycheck arrive?</h2><span>'+shortDate(due)+'</span></div><div class="paycheck-amount"><div><b>'+m(p.estimate)+'</b><small>'+esc(p.name)+' · Estimated take-home</small></div>'+button("Review paycheck","paycheck-receive","secondary",due)+'</div></section>';
+}
+function paycheckSetup(){
+ const p=data.paycheck;
+ form("Recurring paycheck",input("name","Paycheck name",{value:p?.name,placeholder:"e.g. Cortag"})+transactionAmountIn(p?(p.estimate/100).toFixed(2):"")+dateIn("First payday",p?.first??today())+'<p class="note">Estimated take-home, every two weeks.</p>',"Save schedule",f=>{
+  const first=f.get("date");if(!okDate(first)||!okDate(shiftDate(first,14)))throw Error("Enter a valid first payday.");
+  const name=textVal(f,"name");if(isFlexSource(name))throw Error("Use Routes to track Amazon Flex pay.");
+  return save({...data,paycheck:{id:p?.id??uuid(),name,estimate:moneyVal(f,"amount"),first}},"Paycheck schedule saved");
+ });
+ if(p)$("editor").insertAdjacentHTML("beforeend",button("Remove schedule","paycheck-remove","screen-btn danger"));
+}
+function paycheckReceive(due,draft){
+ const p=data.paycheck;if(!p||paycheckDue(p)!==due)throw Error("That paycheck is no longer pending.");
+ form("Confirm paycheck",'<p class="note">'+esc(p.name)+' · Estimated '+m(p.estimate)+'</p>'+transactionAmountIn(((draft?.amount??p.estimate)/100).toFixed(2))+dateIn("Date received",draft?.received??today()),"Review bills",f=>{
+  paycheckBills({...draft,p,due,amount:moneyVal(f,"amount"),received:checked(f)});return false;
+ });
+ $("editor").insertAdjacentHTML("beforeend",'<button type="button" class="screen-btn" id="paycheck-later">Not yet</button>');
+ $("paycheck-later").onclick=()=>sheet.close();
+}
+function paycheckBillOptions(due){
+ const cutoff=shiftDate(due,13);
+ return data.bills.flatMap(b=>{
+  const count=owedThrough(b,cutoff),first=count?billDue(b):null;
+  return first?[{id:b.id,name:b.name,first,count,amount:b.amount*count}]:[];
+ }).sort((a,b)=>a.first.localeCompare(b.first));
+}
+function paycheckBills(d){
+ const rows=paycheckBillOptions(d.due), next=shiftDate(d.due,14);
+ const choices=rows.map(b=>'<label class="paycheck-bill"><input type="checkbox" name="bill" value="'+esc(b.id)+'"'+(d.selected?.includes(b.id)?" checked":"")+'><span><b>'+esc(b.name)+'</b><small>'+shortDate(b.first)+(b.first<today()?" · Overdue":"")+(b.count>1?" · "+b.count+" payments":"")+'</small></span><strong>'+m(b.amount)+'</strong></label>').join("");
+ form("Bills before next payday",'<button type="button" id="paycheck-back" class="screen-btn">‹ Back</button><p class="note">Next payday: '+shortDate(next)+' · Select bills to set money aside.</p>'+(choices||nothing("No unpaid bills before then"))+'<div class="panel paycheck-summary"><span>Set aside <b id="paycheck-reserved">'+m(0)+'</b></span><span>Left to distribute <b id="paycheck-rest">'+m(d.amount)+'</b></span></div>',"Distribute paycheck",f=>{
+  const selected=f.getAll("bill"),reserved=sum(rows.filter(b=>selected.includes(b.id)),b=>b.amount);
+  if(reserved>d.amount)throw Error("Selected bills exceed this paycheck. Choose fewer bills.");
+  paycheckDistribute({...d,selected,reserved});return false;
+ });
+ const editor=$("editor");
+ function preview(){const selected=new FormData(editor).getAll("bill"),total=sum(rows.filter(b=>selected.includes(b.id)),b=>b.amount);$("paycheck-reserved").textContent=m(total);$("paycheck-rest").textContent=m(d.amount-total);}
+ editor.oninput=preview;preview();$("paycheck-back").onclick=()=>paycheckReceive(d.due,d);
+}
+function paycheckDistribute(d){
+ if(!data.accounts.length)return accountForm(()=>paycheckDistribute(d));
+ const remainder=d.amount-d.reserved;
+ const fallback=data.accounts.find(a=>a.type==="Checking")?.id??data.accounts[0].id;
+ const distribution=data.accounts.length>1&&remainder>0;
+ const fields=(d.reserved?acct("billAccount","Set aside "+m(d.reserved)+" in",fallback):"")+
+  (remainder?'<div id="paycheck-one">'+acct("restAccount","Send "+m(remainder)+" to",fallback)+'</div>':"")+
+  (distribution?'<button type="button" class="secondary" id="paycheck-split" aria-expanded="false">Split '+m(remainder)+' across accounts</button><div id="paycheck-split-fields" hidden>'+data.accounts.map(x=>input("split-"+x.id,esc(x.name)+" ($)",{type:"number",optional:true})).join("")+'</div>':"");
+ let split=false;
+ form("Distribute paycheck",'<button type="button" id="paycheck-back" class="screen-btn">‹ Back</button><p class="note">'+m(d.amount)+' received'+(d.reserved?' · Setting money aside does not mark bills paid.':'')+'</p>'+fields,"Save paycheck",f=>{
+  if(!data.paycheck||data.paycheck.id!==d.p.id||paycheckDue(data.paycheck)!==d.due)throw Error("This paycheck is no longer pending.");
+  if(sum(paycheckBillOptions(d.due).filter(b=>d.selected.includes(b.id)),b=>b.amount)!==d.reserved){paycheckBills(d);return false;}
+  const amounts=new Map(),add=(id,n)=>{if(n>0)amounts.set(id,(amounts.get(id)??0)+n)};
+  if(d.reserved)add(accountVal(f,"billAccount"),d.reserved);
+  if(remainder&&!split)add(accountVal(f,"restAccount"),remainder);
+  if(split){
+   let total=0;
+   for(const a of data.accounts){const raw=f.get("split-"+a.id),n=raw?moneyVal(f,"split-"+a.id,0):0;total+=n;add(a.id,n);}
+   if(total!==remainder)throw Error("The split must add up to "+m(remainder)+".");
+  }
+  const [[from],...rest]=amounts;
+  const parts=rest.map(([to,amount])=>({to,amount,moved:d.received}));
+  const deposit={id:paycheckId(d.p,d.due),kind:"income",source:d.p.name,amount:d.amount,date:d.received,from,parts,...(parts.length?{direct:true}:{})};
+  return save({...data,plans:[...data.plans,deposit]},"Paycheck saved");
+ });
+ $("paycheck-back").onclick=()=>paycheckBills(d);
+ if(distribution)$("paycheck-split").onclick=()=>{
+  split=!split;$("paycheck-split").setAttribute("aria-expanded",String(split));$("paycheck-one").hidden=split;$("paycheck-split-fields").hidden=!split;
+ };
+}
+
 function incomeForm(fromHint="",draft=null,split={mode:"equal",selected:new Set(),percent:new Map()}){
  if(!data.accounts.length)return accountForm(()=>incomeForm(fromHint));
  const from=ac(draft?.from)?.id??ac(fromHint)?.id??ac(data.flex)?.id??data.accounts[0].id;
@@ -901,7 +981,7 @@ function previewBackupImport(incoming){
  if(amount>3*1024*1024-512)throw Error("This import is too large for cloud saves.");
  const labels={accounts:"Accounts",routes:"Flex blocks",plans:"Income and distributions",tx:"Transactions",bills:"Bills",legacy:"Earlier payouts"};
  const additions=Object.entries(merged.added).filter(([,n])=>n>0);
- const settingsChanged=merged.state.profile!==snapshot.profile||merged.state.flex!==snapshot.flex||merged.state.preset!==snapshot.preset;
+ const settingsChanged=merged.state.profile!==snapshot.profile||merged.state.flex!==snapshot.flex||merged.state.preset!==snapshot.preset||merged.state.paycheck!==snapshot.paycheck;
  if(!additions.length&&!settingsChanged){open("Nothing new to import",'<p class="note">There are no new entries to add. Your account hasn’t changed.</p>');return;}
  const balanceChange=merged.added.accounts||merged.added.plans||merged.added.tx||merged.state.routes.slice(snapshot.routes.length).some(r=>r.account);
  const rows=additions.map(([k,n])=>'<li><span>'+labels[k]+'</span><b>'+n+'</b></li>').join("");
@@ -955,6 +1035,9 @@ function act(a,id=""){
   return;
  }
  if(a==="dashboard-slide"){jumpDashboard(Number(id));return}
+ if(a==="paycheck-setup"){paycheckSetup();return}
+ if(a==="paycheck-receive"){paycheckReceive(id);return}
+ if(a==="paycheck-remove"){approve("Remove paycheck schedule?","Recorded paychecks won’t change.","Remove schedule",()=>save({...data,paycheck:null},"Schedule removed"));return}
  if(a==="home-day"){selectHomeDay(id);return}
  if(a==="home-day-detail"){homeDayDetails(id);return}
  if(a.startsWith("report-")){reportAction(a,id);return}

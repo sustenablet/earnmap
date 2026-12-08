@@ -1,0 +1,41 @@
+const {chromium,devices}=require("playwright"), assert=require("node:assert/strict");
+(async()=>{
+ const portable=process.env.EARNMAP_CHROMIUM_MODULE?require(process.env.EARNMAP_CHROMIUM_MODULE).default:null;
+ const browser=await chromium.launch(portable?{executablePath:await portable.executablePath(),args:portable.args.filter(x=>x!=="--disable-web-security")}:{});
+ try {
+  const page=await browser.newPage({...devices["iPhone 13"],defaultBrowserType:"chromium",timezoneId:"America/New_York"});
+  page.setDefaultTimeout(8000);
+  const errs=[];page.on("pageerror",e=>errs.push(e.message));
+  const clock=date=>new Date(date+"T18:00:00Z");
+  await page.clock.setFixedTime(clock("2026-12-10"));
+  const d=page.getByRole("dialog"), press=name=>d.getByRole("button",{name,exact:true}).click();
+  const seed={version:2,accounts:[{id:"checking",name:"Checking",type:"Checking",opening:20000},{id:"savings",name:"Savings",type:"Savings",opening:0}],flex:null,routes:[],plans:[],tx:[{id:"paid-one",account:"checking",to:null,date:"2026-12-10",label:"Paid bill",amount:-4000,bill:"paid",occ:"2026-12-18",type:"bill"}],bills:[{id:"past",name:"Overdue bill",amount:6000,date:"2026-12-08",repeat:"once"},{id:"early",name:"Phone bill",amount:14000,date:"2026-12-24",repeat:"once"},{id:"late",name:"Next cycle bill",amount:9000,date:"2026-12-25",repeat:"once"},{id:"paid",name:"Paid bill",amount:4000,date:"2026-12-18",repeat:"once"}],legacy:[],preset:[]};
+  await page.addInitScript(s=>{if(!sessionStorage.seed){localStorage.setItem("routebook.v2",JSON.stringify(s));sessionStorage.seed=1;}},seed);
+  await page.goto("http://localhost:8761/#create");
+  await page.getByLabel("Username").fill("testpaycheck"+Date.now());await page.getByLabel("Password",{exact:true}).fill("Example test pass 3750!");
+  await page.locator('#auth-form [type="submit"]').click();await page.getByRole("button",{name:"Continue to Earnmap"}).click();
+  await press("Move this device’s entries");await press("Move and back up");await d.getByText("Saved to your account",{exact:true}).waitFor();await press("Close");
+  await page.locator("nav #budget").click();await page.getByRole("button",{name:"+ Set up",exact:true}).click();
+  await d.getByLabel("Paycheck name").fill("Example employer");await d.getByLabel("Amount ($)",{exact:true}).fill("1250");
+  await d.getByLabel("First payday").fill("2026-12-11");await press("Save schedule");
+  await page.locator("nav #home").click();assert.equal(await page.getByRole("region",{name:"Payday",exact:true}).count(),0);
+  await page.clock.setFixedTime(clock("2026-12-11"));await page.reload();
+  const card=page.getByRole("region",{name:"Payday",exact:true});
+  await card.getByText("$1,250.00",{exact:true}).waitFor();
+  await card.getByRole("button",{name:"Review paycheck",exact:true}).click();await press("Not yet");
+  await card.getByRole("button",{name:"Review paycheck",exact:true}).click();
+  await d.getByLabel("Amount ($)",{exact:true}).fill("1200");await press("Review bills");
+  assert.equal(await d.getByText("Paid bill",{exact:true}).count(),0);assert.equal(await d.getByText("Next cycle bill",{exact:true}).count(),0);
+  await d.getByRole("checkbox",{name:/Overdue bill/}).check();await d.getByRole("checkbox",{name:/Phone bill/}).check();
+  assert.equal(await page.locator("#paycheck-rest").innerText(),"$1,000.00");
+  await press("Distribute paycheck");
+  await d.getByRole("combobox",{name:"Set aside $200.00 in",exact:true}).selectOption("checking");
+  await press("Split $1,000.00 across accounts");
+  await d.getByLabel("Checking ($)",{exact:true}).fill("400");await d.getByLabel("Savings ($)",{exact:true}).fill("600");
+  await press("Save paycheck");await d.waitFor({state:"hidden"});assert.equal(await card.count(),0);
+  const actual=await page.evaluate(()=>{return document.querySelector('[data-balance-index="0"] .bankbalance').textContent;});assert.equal(actual,"$760.00");
+  await page.locator("nav #budget").click();await page.getByRole("button",{name:/Overdue bill/}).waitFor();await page.getByRole("button",{name:/Phone bill/}).waitFor();
+  await page.clock.setFixedTime(clock("2026-12-25"));await page.locator("nav #home").click();await card.getByText("$1,250.00",{exact:true}).waitFor();
+  assert.deepEqual(errs,[]);console.log("PASS: recurring schedule, editable actual amount, skipped already-paid and next-cycle bills, split, one credit, and no bills marked paid");
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
