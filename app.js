@@ -538,6 +538,7 @@ const opts=(omit="")=>data.accounts.filter(a=>a.id!==omit).map(a=>[a.id,a.name])
 const acct=(n,t,hit,omit="")=>select(n,t,opts(omit),hit);
 const dateIn=(title="Date",value=today())=>input("date",title,{type:"date",value});
 const amountIn=(title="Amount ($)",opts={})=>input("amount",title,{type:"number",min:".01",...opts});
+const transactionAmountIn=(value="")=>'<label>Amount ($)<span class="income-money"><span aria-hidden="true">$</span><input name="amount" aria-label="Amount ($)" type="number" inputmode="decimal" min=".01" max="100000000" step=".01" placeholder="0.00" value="'+value+'" required></span></label>';
 function checked(f){const d=f.get("date");if(!okDate(d)||d>today())throw Error("Use today or an earlier date.");return d}
 function textVal(f,k){const t=String(f.get(k)??"").trim();if(!named(t))throw Error("Enter a name.");return t}
 function moneyVal(f,k,min=1){const s=f.get(k),n=cash(s);if(s===null||s===""||!isInt(n,min))throw Error("Enter a valid amount.");return n}
@@ -579,13 +580,20 @@ function balanceForm(id){const a=ac(id);if(!a)return;form(a.opening===null?"Set 
  if(delta===0)return true;if(!isInt(delta))throw Error("Adjustment is too large.");
  return save({...data,tx:[...data.tx,{id:uuid(),account:id,to:null,date:today(),label:"Balance correction",amount:delta,bill:null,type:"adjustment"}]},"Balance corrected");
 })}
+function quickActions(){
+ open("Quick actions",'<div class="transaction-actions">'+button("Add income","income","secondary")+button("Add expense","expense","secondary")+'</div>');
+}
 function txForm(kind,billId="",fromHint="",toHint=""){
- const bill=data.bills.find(b=>b.id===billId), due=bill?billDue(bill):null, transferring=kind==="transfer";
+ const bill=data.bills.find(b=>b.id===billId), due=bill?billDue(bill):null, transferring=kind==="transfer", quickExpense=kind==="expense";
  if(!data.accounts.length)return accountForm(()=>txForm(kind,billId,fromHint,toHint));
  if(transferring&&data.accounts.length<2)return accountForm(()=>txForm(kind,billId,fromHint,toHint));
  const fallback=[focusAccount,data.flex,data.accounts.find(a=>a.type==="Checking")?.id,...data.accounts.map(a=>a.id)].find(id=>ac(id)&&id!==toHint);
- const from=ac(fromHint)&&fromHint!==toHint?fromHint:fallback, other=ac(toHint)&&toHint!==from?toHint:data.accounts.find(a=>a.id!==from)?.id;
- form(bill?"Record bill payment":transferring?(toHint?"Add to Savings":fromHint&&ac(fromHint)?.type==="Savings"?"Move Out":"Record transfer"):"Record spending",(transferring?"":bill?'<p class="note">'+esc(bill.name)+'</p>':input("label","What was it for?"))+acct("from",transferring?"From":"Account",from)+(transferring?acct("to","To",other):"")+amountIn("Amount ($)",{value:bill?bill.amount/100:""})+dateIn("Date"),transferring?"Record transfer":bill?"Mark bill paid":"Record spending",f=>{
+ const checking=data.accounts.find(a=>a.type==="Checking")?.id;
+ const from=quickExpense?(checking??fallback):ac(fromHint)&&fromHint!==toHint?fromHint:fallback, other=ac(toHint)&&toHint!==from?toHint:data.accounts.find(a=>a.id!==from)?.id;
+ const expenseFields=quickExpense
+  ?input("label","Expense name",{placeholder:"e.g. Groceries"})+transactionAmountIn()+dateIn("Date paid")+acct("from","Paid from",from)
+  :"";
+ form(quickExpense?"Add expense":bill?"Record bill payment":transferring?(toHint?"Add to Savings":fromHint&&ac(fromHint)?.type==="Savings"?"Move Out":"Record transfer"):"Record spending",quickExpense?expenseFields:(transferring?"":bill?'<p class="note">'+esc(bill.name)+'</p>':input("label","What was it for?"))+acct("from",transferring?"From":"Account",from)+(transferring?acct("to","To",other):"")+amountIn("Amount ($)",{value:bill?bill.amount/100:""})+dateIn("Date"),quickExpense?"Save Expense":transferring?"Record transfer":bill?"Mark bill paid":"Record spending",f=>{
   if(bill&&(!due||billPaid(bill,due)||billDue(bill)!==due))throw Error("This bill already has a payment.");
   const d=checked(f),amount=moneyVal(f,"amount"),account=accountVal(f,"from"),to=transferring?accountVal(f,"to"):null;
   if(to===account)throw Error("Choose two different accounts.");
@@ -635,7 +643,7 @@ function incomeForm(fromHint="",draft=null,split={mode:"equal",selected:new Set(
  const from=ac(draft?.from)?.id??ac(fromHint)?.id??ac(data.flex)?.id??data.accounts[0].id;
  const initial=draft?.delivery??"one";
  form("Add income",input("source","Income source",{value:draft?.source,placeholder:"e.g. Paycheck"})+
-  '<label>Amount ($)<span class="income-money"><span aria-hidden="true">$</span><input name="amount" aria-label="Amount ($)" type="number" inputmode="decimal" min=".01" max="100000000" step=".01" placeholder="0.00" value="'+(draft?(draft.amount/100).toFixed(2):"")+'" required></span></label>'+dateIn("Date received",draft?.date??today())+
+  transactionAmountIn(draft?(draft.amount/100).toFixed(2):"")+dateIn("Date received",draft?.date??today())+
   '<div class="income-choice"><span id="income-goes">Where should it go?</span><div class="segments income-delivery" role="group" aria-labelledby="income-goes"><button type="button" data-delivery="one" aria-pressed="true">One account</button><button type="button" data-delivery="split" aria-pressed="false"'+(data.accounts.length<2?' disabled title="Add another account to split income"':'')+'>Split across accounts</button></div></div>'+
   '<div id="income-account">'+acct("from","Deposit into",from)+'</div><div id="income-origin" hidden></div>',"Save Income",f=>{
   const source=textVal(f,"source"),amount=moneyVal(f,"amount"),date=checked(f);
@@ -835,6 +843,7 @@ function act(a,id=""){
  else if(a==="balance")balanceForm(id);
  else if(a==="transfer")txForm("transfer","",id);
  else if(a==="transfer-in")txForm("transfer","","",id);
+ else if(a==="expense")txForm("expense");
  else if(a==="spend")txForm("spend","",id);
  else if(a==="income")incomeForm(id);
  else if(a==="balance-jump")jumpBalance(Number(id));
@@ -866,6 +875,7 @@ function act(a,id=""){
  }
 }
 for(const k of Object.keys(titles)){const b=$(k);if(b)b.onclick=()=>{if(document.body.dataset.auth==="unlocked")go(k)}}
+$("quick-actions").onclick=quickActions;
 sheet.addEventListener("close",()=>{if(reloadPending){location.reload();return}if(dialogFocus?.isConnected)dialogFocus.focus({preventScroll:true});dialogFocus=null;});
 view.addEventListener("toggle",e=>{
  const group=e.target;if(page!=="routes"||routeMode!=="history"||!group.isConnected||!group.matches("details[data-route-day]"))return;

@@ -224,3 +224,23 @@ body[data-auth="locked"] main{padding:calc(env(safe-area-inset-top) + 22px) 24px
 .backup-skipped{display:block;margin:4px 0 10px;color:var(--mute);font-size:12px}
 
 .auth-password-field{display:grid;gap:5px}
+
+.floating-add {
+  position: fixed;
+  inset-inline-end: max(calc((100% - var(--max)) / 2 + 16px), 16px, env(safe-area-inset-right));
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 3px 12px #0003;
+}
+body[data-auth="locked"] .floating-add { display: none; }
+body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-inset-bottom)); }
+.transaction-actions { display: grid; gap: 10px; }
+.transaction-actions button { min-height: 48px; }
