@@ -1,0 +1,16 @@
+{
+  "name": "earnmap",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node tests/account-api.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@vercel/blob": "2.9.0"
+  }
+}

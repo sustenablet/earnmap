@@ -1,0 +1,64 @@
+const {chromium,devices}=require("playwright");
+const C=require("/tmp/routebook-render/node_modules/@sparticuz/chromium/build/index.js").default;
+const a=require("node:assert/strict"),fs=require("node:fs");
+(async()=>{
+ const b=await chromium.launch({executablePath:await C.executablePath(),args:[...C.args.filter(x=>x!=="--disable-web-security"),"--no-sandbox"]});
+ const ctx=()=>b.newContext({...devices["iPhone 13"],defaultBrowserType:"chromium",acceptDownloads:true});
+ const one=await ctx(),p=await one.newPage();p.setDefaultTimeout(6500);
+ await p.clock.setFixedTime(new Date("2026-12-08T18:00:00Z"));
+ const errs=[];p.on("pageerror",e=>errs.push(e.message));
+ const root="http://localhost:8761/",username="testgate"+Date.now(),password="Sample gate pass 3750!";
+ const blank={version:2,accounts:[],flex:null,routes:[],plans:[],tx:[],bills:[],legacy:[],preset:[]};
+ const ready={...blank,accounts:[{id:"checking",name:"Private Checking",type:"Checking",opening:12345}],flex:"checking",routes:[{id:"logged",date:"2026-12-08",pay:2850,minutes:90,account:"checking"}]};
+ await p.addInitScript(state=>{if(!sessionStorage.getItem("mock-data-done")){sessionStorage.setItem("mock-data-done","yes");localStorage.setItem("routebook.v2",JSON.stringify(state))}},ready);
+ const submit=x=>x.locator('#auth-form [type="submit"]');
+ function page(x){
+  const d=x.getByRole("dialog"),click=(name)=>d.getByRole("button",{name,exact:true}).click();
+  async function settings(){await x.getByRole("button",{name:"Open wallet"}).click();await click("Settings");}
+  return {d,click,settings};
+ }
+ await p.goto(root+"#create");
+ await submit(p).waitFor();a.equal(await submit(p).innerText(),"Create account");
+ a.equal(await p.getByRole("navigation").isVisible(),false);a.equal(await p.getByText("Private Checking",{exact:true}).count(),0);
+ await p.getByLabel("Username").fill(username);await p.getByLabel("Password",{exact:true}).fill(password);
+ await p.getByRole("button",{name:"Show password",exact:true}).click();a.equal(await p.locator('input[name=password]').getAttribute("type"),"text");
+ await p.getByRole("button",{name:"Hide password",exact:true}).click();await submit(p).click();
+ await p.getByRole("heading",{name:"Save your recovery key"}).waitFor();
+ a.equal(await p.getByRole("navigation").isVisible(),false);a.equal((await p.locator("#earnmap-recovery").innerText()).length,32);
+ await p.getByRole("button",{name:"Continue to Earnmap"}).click();
+ const f=page(p);await f.d.getByRole("heading",{name:"Keep your device entries?"}).waitFor();
+ await f.click("Move this device’s entries");await f.click("Move and back up");
+ await f.d.getByText("Saved to your account",{exact:true}).waitFor();await f.click("Close");
+ await p.locator(".bankbalance").getByText("$151.95",{exact:true}).waitFor();
+ await p.reload();await p.locator(".bankbalance").getByText("$151.95",{exact:true}).waitFor();
+ a.equal(await p.locator("#auth-form").count(),0);
+ const file={name:"flex-history.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({...blank,routes:[{id:"external-repeat",date:"2026-12-08",pay:2850,minutes:90,account:null},{id:"new-history",date:"2026-12-06",pay:4800,minutes:120,account:null}]}))};
+ await f.settings();await f.d.locator("#selectfile").setInputFiles(file);
+ await f.d.getByRole("heading",{name:"Review import"}).waitFor();
+ a.match(await f.d.innerText(),/Flex blocks\s*1/);await f.d.getByText("1 existing or conflicting item skipped.").waitFor();
+ await f.click("Import data");await f.d.waitFor({state:"hidden"});
+ await p.locator(".bankbalance").getByText("$151.95",{exact:true}).waitFor();
+ await p.locator('#home-breakdown .income-donut-center b').getByText("$76.50",{exact:true}).waitFor();
+ await p.locator('[data-act="home-day"][data-id="2026-12-06"]').click();
+ await p.locator('[data-act="home-day-detail"][data-id="incoming"]').getByText("$48.00",{exact:true}).waitFor();
+ await p.locator('nav #budget').click();await p.locator('[data-act="open-month"]').click();
+ await p.getByRole('button',{name:"Money in: $76.50",exact:true}).waitFor();
+ await p.locator('nav #analytics').click();await p.locator('[data-act="report-period"][data-id="month"]').click();
+ await p.locator('.report-top [data-act="report-view"][data-id="income"]').click();
+ await p.locator('.income-donut-center b').getByText("$76.50",{exact:true}).waitFor();
+ await p.locator('nav #home').click();
+ await f.settings();const loading=p.waitForEvent("download");await f.click("Export backup");
+ const download=await loading, target="/tmp/earnmap-gate-export.json";await download.saveAs(target);
+ const e=JSON.parse(fs.readFileSync(target,"utf8"));a.equal(e.accounts[0].opening,12345);a.deepEqual(e.routes.map(x=>x.id),["logged","new-history"]);
+ await f.d.locator("#selectfile").setInputFiles(file);await f.d.getByRole("heading",{name:"Nothing new to import"}).waitFor();await f.click("Close");
+ const two=await ctx(),q=await two.newPage();q.setDefaultTimeout(6500);const g=page(q);
+ await q.goto(root);await submit(q).waitFor();
+ await q.getByLabel("Username").fill(username);await q.getByLabel("Password",{exact:true}).fill(password);await submit(q).click();
+ await q.locator(".bankbalance").getByText("$151.95",{exact:true}).waitFor();
+ await q.getByRole("navigation").getByRole("button",{name:"Routes",exact:true}).click();await q.getByRole("button",{name:"History",exact:true}).click();
+ await q.getByRole("button",{name:"All time",exact:true}).click();await q.locator('details[data-route-day="2026-12-06"] summary').click();await q.getByRole("button",{name:/Route #1.*48\.00/}).waitFor();
+ await q.getByRole("navigation").getByRole("button",{name:"Home",exact:true}).click();await g.settings();await g.click("Sign out");
+ await submit(q).waitFor();a.equal(await q.getByRole("navigation").isVisible(),false);a.equal(await q.getByText("Private Checking",{exact:true}).count(),0);
+ a.deepEqual(errs,[]);await b.close();
+ console.log("PASS gate before sign-in, recovery stays locked, session persists across reload, existing-data import preview/deduplication, unchanged balance, full export, fresh sign-in, and direct Settings sign-out.");
+})().catch(e=>{console.error(e);process.exit(1)})

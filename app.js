@@ -1,0 +1,883 @@
+"use strict";
+const $=id=>document.getElementById(id),view=$("view"),sheet=$("sheet"),body=$("sheetbody"),key="routebook.v2",oldKey="routebook.v1";
+const billPresets=["Car payment","Car insurance","Phone","Internet","Electricity","Rent"];const types=["Checking","Savings","Cash","Investments","Other"], uuid=()=>crypto.randomUUID(), usd=new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"});
+const m=n=>usd.format(n/100), signed=n=>(n>0?"+":"")+m(n), cash=n=>Math.round(Number(n)*100), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const date=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-"), today=()=>date(new Date()), display=d=>new Date(d+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+const okDate=s=>typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s+"T00:00Z").toISOString().slice(0,10)===s;
+const max=1e10, isInt=(n,l=-max,h=max)=>Number.isSafeInteger(n)&&n>=l&&n<=h, named=s=>typeof s==="string"&&s.trim().length>0&&s.length<=70, safeId=s=>typeof s==="string"&&/^[a-zA-Z0-9_-]{1,60}$/.test(s);
+const isList=(l,fn,n=15000)=>Array.isArray(l)&&l.length<=n&&l.every(fn), unique=l=>new Set(l.map(x=>x.id)).size===l.length;
+const base=()=>({version:2,accounts:[],flex:null,routes:[],plans:[],tx:[],bills:[],legacy:[],preset:[]});
+function dropUnusedPresets(s){
+ const preset={checking:"Bank of America Checking",savings:"Bank of America Savings"};
+ const accounts=s.accounts.filter(a=>!(Object.hasOwn(preset,a.id)&&a.name===preset[a.id]&&a.opening===null
+ &&!s.routes.some(r=>r.account===a.id)
+ &&!s.plans.some(p=>p.from===a.id||p.parts.some(v=>v.to===a.id))
+ &&!s.tx.some(t=>t.account===a.id||t.to===a.id)));
+ return {...s,accounts,flex:accounts.some(a=>a.id===s.flex)?s.flex:null};
+}
+const oldRoute=r=>r&&safeId(r.id)&&okDate(r.date)&&isInt(r.pay,0)&&typeof r.minutes==="number"&&r.minutes>0&&r.minutes<=1440;
+const oldPlan=p=>p&&safeId(p.id)&&okDate(p.date)&&named(p.source)&&isInt(p.amount,1)&&isList(p.parts,a=>a&&named(a.name)&&isInt(a.amount,0)&&typeof a.done==="boolean",12);
+function migrate(v){if(!v||!isList(v.routes,oldRoute)||!unique(v.routes)||!isList(v.paydays,oldPlan)||!unique(v.paydays))throw Error("Backup is not valid.");return {...base(),routes:v.routes.map(r=>({id:r.id,date:r.date,pay:r.pay,minutes:r.minutes,account:null,...(typeof r.miles==="number"?{miles:r.miles}:{}),...(isInt(r.cost,0)?{cost:r.cost}:{})})),legacy:v.paydays,preset:Array.isArray(v.split)?v.split.filter(p=>p&&named(p.name)&&isInt(p.percent,1,100)).map(p=>({name:p.name,percent:p.percent})):[]}}
+const validProfile=p=>p==null||(
+ typeof p==="object"&&!Array.isArray(p)&&typeof p.name==="string"&&p.name.length<=36&&
+ (p.photo===null||(typeof p.photo==="string"&&p.photo.length<=70000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p.photo)))
+);
+function valid(d){if(d?.version!==2||!validProfile(d.profile)||!isList(d.accounts,a=>a&&safeId(a.id)&&named(a.name)&&types.includes(a.type)&&(a.opening===null||isInt(a.opening)),100)||!unique(d.accounts))return false;
+ const ids=new Set(d.accounts.map(a=>a.id)), has=id=>ids.has(id), record=o=>o&&safeId(o.id)&&okDate(o.date);
+ return (d.flex===null||has(d.flex))&&isList(d.routes,r=>oldRoute(r)&&(r.account===null||has(r.account)))&&unique(d.routes)
+ &&isList(d.plans,p=>record(p)&&named(p.source)&&(p.recordedOnSave===undefined||(p.recordedOnSave===true&&p.kind==="flex"&&Array.isArray(p.parts)&&p.parts.every(a=>a&&okDate(a.moved))))&&(p.direct===undefined||(p.direct===true&&p.kind==="income"&&Array.isArray(p.parts)&&p.parts.length>0&&p.parts.every(a=>a&&a.moved===p.date)&&p.parts.reduce((n,a)=>n+a.amount,0)<p.amount))&&has(p.from)&&["income","flex"].includes(p.kind)&&isInt(p.amount,1)&&isList(p.parts,a=>a&&has(a.to)&&a.to!==p.from&&isInt(a.amount,1)&&(a.moved===null||okDate(a.moved)),100)&&new Set(p.parts.map(a=>a.to)).size===p.parts.length&&p.parts.reduce((n,a)=>n+a.amount,0)<=p.amount)&&unique(d.plans)
+ &&isList(d.tx,t=>record(t)&&named(t.label)&&has(t.account)&&isInt(t.amount)&&(t.to===null||has(t.to)&&t.to!==t.account&&t.amount>0)&&(t.bill===null||safeId(t.bill))&&(t.occ===undefined||safeId(t.bill)&&okDate(t.occ))&&(t.type===undefined||["adjustment","spending","bill","transfer"].includes(t.type)))&&unique(d.tx)
+ &&isList(d.bills,b=>record(b)&&named(b.name)&&isInt(b.amount,1)&&(b.repeat===undefined||["once","monthly"].includes(b.repeat)))&&unique(d.bills)
+ &&isList(d.legacy,oldPlan)&&unique(d.legacy)&&isList(d.preset,p=>p&&named(p.name)&&isInt(p.percent,1,100),12);}
+let accountReturn={page:"accounts",y:0}, dialogFocus=null, reloadPending=false, currentBalance="", monthOpen=false, monthOffset=0, monthBack="budget", reportView="overview", reportPeriod="week", reportOffset=0, reportScroll=NaN, reportSpendOpen=false;let data=base(), readError=false, page="home",focusAccount="",routeMode="recent",period="week",offset=0,timer;
+try{const raw=localStorage.getItem(key);if(raw){const s=JSON.parse(raw);if(!valid(s))throw Error();data=dropUnusedPresets(s)}else{const old=localStorage.getItem(oldKey);if(old)data=migrate(JSON.parse(old))}}catch{readError=true}
+const ac=id=>data.accounts.find(a=>a.id===id), label=id=>ac(id)?.name??"Account", displayName=id=>esc(label(id));
+const sum=(rows,fn)=>rows.reduce((s,x)=>s+fn(x),0), remaining=p=>sum(p.parts,x=>x.moved?0:x.amount);
+const unplanned=(id,src=data)=>sum(src.routes.filter(r=>r.account===id),r=>r.pay)-sum(src.plans.filter(p=>p.kind==="flex"&&p.from===id),p=>p.amount);
+function ledger(id){
+ const out=[];
+ for(const r of data.routes)if(r.account===id)out.push({id:r.id,kind:"route",label:"Amazon Flex",date:r.date,amount:r.pay,meta:hours(r.minutes)});
+ for(const p of data.plans){
+  if(p.direct){
+   const amount=p.from===id?p.amount-sum(p.parts,a=>a.amount):p.parts.find(a=>a.to===id)?.amount;
+   if(amount)out.push({id:p.id,kind:"plan",label:p.source,date:p.date,amount,meta:"Income"});
+   continue;
+  }
+  if(p.from===id&&p.kind==="income")out.push({id:p.id,kind:"plan",label:p.source,date:p.date,amount:p.amount,meta:"Income"});
+  for(const a of p.parts)if(a.moved&&(a.to===id||p.from===id))out.push({id:p.id,kind:"plan",label:a.to===id?label(p.from):label(a.to),date:a.moved,amount:a.to===id?a.amount:-a.amount,meta:a.to===id?"Transfer in":"Transfer out"});
+ }
+ for(const t of data.tx){
+  if(t.account===id)out.push({id:t.id,kind:"tx",label:t.to?label(t.to):t.label,date:t.date,amount:t.to?-t.amount:t.amount,meta:t.to?"Transfer out":t.amount<0?"Spending":"Adjustment"});
+  if(t.to===id)out.push({id:t.id,kind:"tx",label:label(t.account),date:t.date,amount:t.amount,meta:"Transfer in"});
+ }
+ return out.sort((a,b)=>b.date.localeCompare(a.date));
+}
+const balance=id=>(ac(id)?.opening??0)+sum(ledger(id),t=>t.amount);
+const balanceText=id=>ac(id)?.opening===null&&!ledger(id).length?"—":m(balance(id));
+function flash(s){$("toast").textContent=s;clearTimeout(timer);timer=setTimeout(()=>$("toast").textContent="",2800)}
+function save(next,msg){try{if(readError||!valid(next))throw Error();if(typeof cloudWrite==="function"&&cloud.account)return cloudWrite(next,msg);localStorage.setItem(key,JSON.stringify(next));data=next;render();if(msg)flash(msg);return true}catch{flash("Couldn’t save. Check device storage.");return false}}
+const hours=n=>new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(n/60)+" h";
+function dates(mode,step=0){const d=new Date();d.setHours(12,0,0,0);if(mode==="all")return ["0000","9999-12-31","All time"];if(mode==="month"){const a=new Date(d.getFullYear(),d.getMonth()+step,1),b=new Date(a.getFullYear(),a.getMonth()+1,0);return [date(a),date(b),a.toLocaleDateString("en-US",{month:"long",year:"numeric"})]}d.setDate(d.getDate()-(d.getDay()+6)%7+step*7);const a=date(d);d.setDate(d.getDate()+6);return [a,date(d),display(a)+" to "+display(date(d))]}
+function inRange(a,b){return data.routes.filter(r=>r.date>=a&&r.date<=b).slice().reverse().sort((a,b)=>b.date.localeCompare(a.date))}
+const titles={home:"Home",routes:"Routes",budget:"Budget",analytics:"Analytics",accounts:"Accounts"};
+const button=(text,action,cls="secondary",id="")=>'<button type="button" class="'+cls+'" data-act="'+action+'"'+(id?' data-id="'+esc(id)+'"':'')+'>'+text+'</button>';
+const heading=(s,tag="")=>'<div class="pagehead"><h1>'+s+'</h1>'+tag+'</div>';
+const section=(name,extra="")=>'<div class="sectionhead"><h2>'+name+'</h2>'+extra+'</div>';
+const nothing=s=>'<p class="empty">'+s+'</p>';
+const icon=(p)=>'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+p+'"/></svg>';
+const qbutton=(title,act,path,id="")=>button('<span>'+icon(path)+'</span><strong>'+title+'</strong>',act,"quick",id);
+const glyph=(sym)=>'<span class="rowglyph" aria-hidden="true">'+sym+'</span>';
+const item=(title,sub,value,act,id,symbol="")=>'<button type="button" class="item" data-act="'+act+'" data-id="'+esc(id)+'">'+(symbol?glyph(symbol):'')+'<span class="itemcopy"><b>'+title+'</b>'+(sub?'<small>'+sub+'</small>':"")+'</span><span class="amount">'+value+' <span class="chev" aria-hidden="true">›</span></span></button>';
+function accountsList(){if(!data.accounts.length)return '<div class="panel account-empty">'+nothing("No accounts yet")+button("+ Add an account","newaccount","secondary")+'</div>';return '<div class="panel account-list">'+data.accounts.map(a=>item(esc(a.name),esc(a.type)+(a.opening===null?" · Starting balance not set":a.id===data.flex?" · Flex deposits":""),balanceText(a.id),"account",a.id,a.type==="Savings"?"◎":a.type==="Investments"?"↗":"$")).join("")+'</div>'}
+const billPaid=(b,occ=b.date)=>data.tx.some(t=>t.bill===b.id&&(t.occ??b.date)===occ);
+function occurrenceAt(b,i){
+ const [y,m0,day]=b.date.split("-").map(Number),index=y*12+m0-1+i,year=Math.floor(index/12),month=index%12+1;
+ if(i<0||year>9999)return null;
+ const leap=year%4===0&&(year%100!==0||year%400===0),last=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1];
+ return String(year).padStart(4,"0")+"-"+String(month).padStart(2,"0")+"-"+String(Math.min(day,last)).padStart(2,"0");
+}
+const paymentsFor=b=>new Set(data.tx.filter(t=>t.bill===b.id).map(t=>t.occ??b.date));
+function billDue(b){
+ if(b.repeat!=="monthly")return b.date;
+ const paid=paymentsFor(b);
+ for(let i=0;i<=paid.size;i++){const due=occurrenceAt(b,i);if(!due||!paid.has(due))return due}
+ return null;
+}
+function monthsFrom(a,b){return (Number(b.slice(0,4))-Number(a.slice(0,4)))*12+Number(b.slice(5,7))-Number(a.slice(5,7))}
+function owedThrough(b,end){
+ if(!end||b.date>end)return 0;
+ if(b.repeat!=="monthly")return billPaid(b)?0:1;
+ const last=monthsFrom(b.date,end);let count=last+1;
+ if(occurrenceAt(b,last)>end)count--;
+ for(const paid of paymentsFor(b))if(paid>=b.date&&paid<=end&&occurrenceAt(b,monthsFrom(b.date,paid))===paid)count--;
+ return Math.max(0,count);
+}
+function billsOpen(){return data.bills.map(b=>({bill:b,due:billDue(b)})).filter(x=>x.due&&!billPaid(x.bill,x.due)).sort((a,b)=>a.due.localeCompare(b.due))}
+function billRows(){
+ const rows=data.bills.map(b=>({b,due:billDue(b)})).sort((a,b)=>(a.due??"9999").localeCompare(b.due??"9999"));
+ return rows.map(({b,due})=>item(esc(b.name),(due?display(due):"")+(b.repeat==="monthly"?" · Monthly":"")+(due&&billPaid(b,due)?" · Paid":""),m(b.amount),"bill",b.id,"◷")).join("");
+}
+function balanceViews(){
+ const accounts=data.accounts, checking=accounts.find(a=>a.id===data.flex&&a.type==="Checking")??accounts.find(a=>a.type==="Checking");
+ const others=accounts.filter(a=>a.id!==checking?.id);
+ return [...(checking?[checking]:[]),...others.filter(a=>a.type==="Savings"),...others.filter(a=>a.type!=="Savings")].map(a=>({key:a.id,title:a.name,value:balanceText(a.id),account:a}));
+}
+function visibleBalance(views=balanceViews()){const n=views.findIndex(s=>s.key===currentBalance);return n<0?0:n}
+const plus="M12 5v14M5 12h14", move="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4", block="M5 17h5a3 3 0 0 0 3-3v-4a3 3 0 0 1 3-3h3m-3-3 3 3-3 3";
+function balanceCard(){
+ const views=balanceViews(),idx=visibleBalance(views);
+ if(!views.length)return '<section class="bankhero balance-carousel" aria-label="Account balances"><div class="banklabel">Accounts</div><div class="bankbalance">—</div>'+button("+ Add an account","newaccount","secondary")+'</section>';
+ const body=views.map((v,i)=>{
+  const a=v.account,key=a?.id??"",savings=a?.type==="Savings";
+  const quick=savings?qbutton("Add to Savings","transfer-in",plus,key)+qbutton("Move Out","transfer",move,key)+qbutton("Activity","account","M5 18h14M7 14v-3m5 3V6m5 8V9",key):
+    qbutton("Add Income","income",plus,key)+qbutton("Transfer","transfer",move,key)+qbutton("Log Block","route",block)+qbutton("Spending","spend","M5 12h14",key);
+  return '<div class="balance-slide" role="group" aria-roledescription="slide" aria-label="'+esc(v.title)+', '+(i+1)+' of '+views.length+'" data-balance-index="'+i+'"'+(i===idx?'':' inert aria-hidden="true"')+'><div class="balance-summary"><div class="banklabel">'+esc(v.title)+'</div><div class="bankbalance">'+v.value+'</div></div><div class="quickbar'+(savings?" is-savings":"")+'">'+quick+'</div></div>';
+ }).join("");
+ const dots=views.length>1?'<div class="balance-dots" aria-label="Switch balance view">'+views.map((v,i)=>'<button type="button" data-act="balance-jump" data-id="'+i+'" aria-label="Show '+esc(v.title)+'"'+(i===idx?' aria-current="true"':'')+'><span></span></button>').join("")+'</div>':"";
+ return '<section class="bankhero balance-carousel'+(views.length>1?" has-pages":"")+'" aria-label="Account balances"'+(views.length>1?' aria-roledescription="carousel"':'')+'><div id="balance-track" class="balance-track"'+(views.length>1?' tabindex="0" aria-label="Swipe or use the arrow keys to switch balances"':'')+'>'+body+'</div>'+dots+'</section>';
+}
+function updateSlide(track,index){
+ const slides=[...track.children],i=Math.min(Math.max(0,index),slides.length-1);
+ if(track.dataset.active===String(i))return;
+ const v=balanceViews()[i];if(!v)return;
+ track.dataset.active=String(i);currentBalance=v.key;
+ for(const [n,s] of slides.entries()){
+  s.inert=n!==i;
+  if(n===i)s.removeAttribute("aria-hidden");else s.setAttribute("aria-hidden","true");
+ }
+ const buttons=track.parentElement.querySelectorAll(".balance-dots button");
+ for(const [n,b] of buttons.entries()){if(n===i)b.setAttribute("aria-current","true");else b.removeAttribute("aria-current")}
+ const dots=track.parentElement.querySelector(".balance-dots"), active=buttons[i];if(dots&&active&&dots.scrollWidth>dots.clientWidth){const offset=active.offsetLeft-dots.offsetLeft;if(offset<dots.scrollLeft||offset+active.offsetWidth>dots.scrollLeft+dots.clientWidth)dots.scrollLeft=offset-dots.clientWidth/2;}
+}
+function jumpBalance(index,animate=true){
+ const track=$("balance-track");if(!track||!Number.isInteger(index)||index<0||index>=track.children.length)return;
+ if(!animate||window.matchMedia("(prefers-reduced-motion: reduce)").matches){track.scrollLeft=index*track.clientWidth;updateSlide(track,index)}
+ else track.scrollTo({left:index*track.clientWidth,behavior:"smooth"});
+}
+function captureCarousel(){
+ const track=$("balance-track");if(!track)return;const i=visibleBalance();
+ track.scrollLeft=track.clientWidth*i;updateSlide(track,i);
+ track.addEventListener("scroll",()=>{if(track.clientWidth)updateSlide(track,Math.round(track.scrollLeft/track.clientWidth));},{passive:true});
+ track.addEventListener("keydown",e=>{if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;e.preventDefault();const n=visibleBalance()+(e.key==="ArrowRight"?1:-1);jumpBalance(n,false)});
+}
+let timelineDate="";
+function homeTimeline(){
+ const end=today(), start=shiftDate(end,-6), range=cashFlow(start,end);
+ const days=Array.from({length:7},(_,i)=>{
+  const d=shiftDate(start,i), incoming=range.incoming.filter(x=>x.date===d), bill=range.bill.filter(x=>x.date===d);
+  return {d,incoming,bill,up:sum(incoming,x=>x.amount),down:sum(bill,x=>x.amount)};
+ });
+ const focus=Math.max(0,days.findIndex(x=>x.d===(timelineDate>=start&&timelineDate<=end?timelineDate:end)));
+ const picked=days[focus], ceiling=Math.max(1,...days.map(x=>Math.max(x.up,x.down)));
+ const xpos=i=>25+i*50, ypos=n=>Math.round(90-76*n/ceiling);
+ const coords=k=>days.map((d,i)=>xpos(i)+","+ypos(d[k])).join(" ");
+ const plot='<svg viewBox="0 0 350 100" preserveAspectRatio="none" aria-hidden="true" class="home-plot"><path class="home-plot-grid" d="M0 14H350M0 52H350M0 90H350"/><line class="home-marker" x1="'+xpos(focus)+'" x2="'+xpos(focus)+'" y1="8" y2="96"/>'+
+  (days.some(d=>d.down>0)?'<polyline class="home-bill-line" points="'+coords("down")+'"/>':'')+
+  '<polyline class="home-income-line" points="'+coords("up")+'"/><circle class="home-income-dot" cx="'+xpos(focus)+'" cy="'+ypos(picked.up)+'" r="3"/>'+
+  (picked.down>0?'<circle class="home-bill-dot" cx="'+xpos(focus)+'" cy="'+ypos(picked.down)+'" r="3"/>':'')+'</svg>';
+ const choices=days.map((x,i)=>{
+  const dt=new Date(x.d+"T12:00:00"), label=dt.toLocaleDateString("en-US",{weekday:"short"});
+  return '<button type="button" data-act="home-day" data-id="'+x.d+'" aria-pressed="'+(i===focus)+'" aria-label="'+esc(display(x.d)+": "+m(x.up)+" income, "+m(x.down)+" bills paid")+'"><span>'+label+'</span></button>';
+ }).join("");
+ const summary=(title,amount,key,rows)=>'<button type="button" class="home-day-total" data-act="home-day-detail" data-id="'+key+'"'+(rows.length?"":" disabled")+'><span><i aria-hidden="true" class="'+key+'"></i>'+title+'</span><b>'+m(amount)+'</b></button>';
+ const paid=picked.bill.length?'<p class="home-paid-names">'+picked.bill.slice(0,2).map(x=>esc(x.label)).join(" · ")+(picked.bill.length>2?" · +"+(picked.bill.length-2):"")+'</p>':"";
+ return '<div class="home-chart-head"><h2 id="home-chart-title">Last 7 days</h2><span>'+esc(shortDate(start)+" – "+shortDate(end))+'</span></div><div class="home-plot-wrap">'+plot+'<div class="home-chart-days" aria-label="Select a day">'+choices+'</div></div>'+
+  '<div class="home-day-readout" aria-live="polite"><b>'+esc(picked.d===end?"Today":new Date(picked.d+"T12:00:00").toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"}))+'</b><div>'+
+  summary("Income",picked.up,"incoming",picked.incoming)+summary("Bills paid",picked.down,"bill",picked.bill)+'</div>'+paid+'</div>';
+}
+function selectHomeDay(id){
+ if(!okDate(id)||id<shiftDate(today(),-6)||id>today())return;
+ const card=$("home-chart");if(!card)return;timelineDate=id;card.innerHTML=homeTimeline();
+ card.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+}
+function homeDayDetails(key){
+ if(key!=="incoming"&&key!=="bill")return;
+ const end=today(), selected=timelineDate>=shiftDate(end,-6)&&timelineDate<=end?timelineDate:end;
+ const rows=cashFlow(selected,selected)[key];
+ open(key==="incoming"?"Income":"Bills paid",'<p class="note">'+display(selected)+'</p><div class="report-detail">'+rows.map(x=>'<div class="item"><span class="itemcopy"><b>'+esc(x.label)+'</b><small>'+esc(x.detail)+'</small></span><span class="amount">'+m(x.amount)+'</span></div>').join("")+'</div>');
+}
+
+const walletIcons={
+ avatar:"M12 12a3.4 3.4 0 1 0 0-6.8 3.4 3.4 0 0 0 0 6.8zm-6.5 6.2c.8-2.8 3.3-4 6.5-4s5.7 1.2 6.5 4",
+ eye:"M2.5 12s3.5-5 9.5-5 9.5 5 9.5 5-3.5 5-9.5 5-9.5-5-9.5-5zm9.5-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+ masked:"m4 4 16 16M8.5 7.6A11 11 0 0 1 12 7c6 0 9.5 5 9.5 5a13 13 0 0 1-2.9 2.7M15.5 16.4A11 11 0 0 1 12 17c-6 0-9.5-5-9.5-5a13 13 0 0 1 2.9-2.7",
+ settings:"M9.8 4.5l.65-1.1h3.1l.65 1.1.35 1.8 1.2.7 1.75-.55 1.3.1 1.55 2.7-.65 1.1-1.4 1.2v1.4l1.4 1.2.65 1.1-1.55 2.7-1.3.1-1.75-.55-1.2.7-.35 1.8-.65 1.1h-3.1l-.65-1.1-.35-1.8-1.2-.7-1.75.55-1.3-.1-1.55-2.7.65-1.1 1.4-1.2v-1.4l-1.4-1.2-.65-1.1 1.55-2.7 1.3-.1 1.75.55 1.2-.7zm2.2 4.8a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4z"
+};
+let walletPrivate=false,walletExpanded="";
+function profileName(){
+ return data.profile?.name||(typeof cloudWrite==="function"?cloud.account?.username:"")||"";
+}
+function homeGreeting(now=new Date()){
+ const hour=now.getHours(), timed=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";
+ const slot=(now.getDate()+Math.floor(hour/4))%5;
+ const greeting=slot===1?"Hi":slot===3?"Welcome back":slot===4?"Hey":timed;
+ const name=profileName();
+ return name?greeting+", "+name:greeting;
+}
+function refreshGreeting(){
+ const title=$("home-greeting");if(title)title.textContent=homeGreeting();
+}
+function profileAvatarImage(photo=data.profile?.photo){
+ return photo?'<img src="'+esc(photo)+'" alt="" decoding="async">':icon(walletIcons.avatar);
+}
+function walletAvatar(){
+ return '<div class="wallet-home-head"><h1 class="wallet-sr">Home</h1><button type="button" class="wallet-avatar" data-act="wallet" aria-label="Open wallet" aria-haspopup="dialog">'+profileAvatarImage()+'</button><p id="home-greeting">'+esc(homeGreeting())+'</p></div>';
+}
+function walletProfile(){
+ return '<div class="wallet-profile-row"><span class="wallet-profile-thumbnail">'+profileAvatarImage()+'</span><b>'+esc(profileName()||"Your profile")+'</b>'+button("Edit profile","profile-edit","secondary wallet-profile-edit")+'</div>';
+}
+async function prepareAvatar(file){
+ if(!file||!file.size||file.size>15*1024*1024)throw Error("Choose a photo under 15 MB.");
+ if(!/^(image\/(jpeg|jpg|png|webp|gif|avif|heic|heif|bmp))$/i.test(file.type)&&
+   (file.type||!/\.(jpe?g|png|webp|gif|avif|hei[cf]|bmp)$/i.test(file.name)))throw Error("Choose a photo such as a JPEG or PNG.");
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();img.src=url;
+  try{await img.decode()}catch{throw Error("That photo couldn’t be opened. Try a JPEG or PNG.")}
+  const w=img.naturalWidth,h=img.naturalHeight,edge=Math.min(w,h);
+  if(!edge||w*h>120000000)throw Error("That photo is too large. Try a smaller one.");
+  const cvs=document.createElement("canvas");cvs.width=cvs.height=256;
+  const ctx=cvs.getContext("2d",{alpha:false});
+  if(!ctx)throw Error("This device couldn’t prepare the photo.");
+  ctx.fillStyle="#f3f3ed";ctx.fillRect(0,0,256,256);
+  ctx.drawImage(img,(w-edge)/2,(h-edge)/2,edge,edge,0,0,256,256);
+  for(const quality of [.84,.7,.52]){const out=cvs.toDataURL("image/jpeg",quality);if(validProfile({name:"",photo:out}))return out;}
+  throw Error("That photo couldn’t be resized. Try a different one.");
+ }finally{URL.revokeObjectURL(url)}
+}
+function editProfile(){
+ let photo=data.profile?.photo??null,ticket=0;
+ form("Edit profile",'<div class="profile-edit-top"><span id="profile-photo-preview" class="wallet-profile-thumbnail profile-photo-preview">'+profileAvatarImage(photo)+'</span><div><button type="button" id="choose-profile-photo" class="secondary">Choose photo</button><button type="button" id="remove-profile-photo" class="screen-btn"'+(photo?"":" hidden")+'>Remove photo</button><input type="file" id="profile-photo-file" accept="image/*" hidden></div></div>'+
+  '<label>Display name<input type="text" name="displayName" maxlength="36" autocomplete="nickname" placeholder="Your name" value="'+esc(data.profile?.name??"")+'"></label>'+button("‹ Wallet","wallet","screen-btn"),"Save profile",f=>{
+   const name=String(f.get("displayName")??"").trim();
+   const next={...data};
+   if(name||photo)next.profile={name,photo};else delete next.profile;
+   return save(next,"Profile saved");
+ });
+ const editor=$("editor"), file=$("profile-photo-file"), remove=$("remove-profile-photo"), submit=editor.querySelector('[type="submit"]');
+ function show(){
+  $("profile-photo-preview").innerHTML=profileAvatarImage(photo);
+  remove.hidden=!photo;
+ }
+ $("choose-profile-photo").onclick=()=>file.click();
+ remove.onclick=()=>{ticket++;photo=null;file.value="";submit.disabled=false;err("");show()};
+ file.onchange=async()=>{
+  const chosen=file.files[0];if(!chosen)return;
+  const n=++ticket;file.value="";submit.disabled=true;err("");
+  try{const next=await prepareAvatar(chosen);if(editor.isConnected&&n===ticket){photo=next;show()}}
+  catch(e){if(editor.isConnected&&n===ticket)err(e.message)}
+  finally{if(editor.isConnected&&n===ticket)submit.disabled=false}
+ };
+}
+function walletAmount(amount){
+ return walletPrivate?'<span aria-label="Amount hidden">••••</span>':esc(amount);
+}
+function walletAccounts(){
+ if(!data.accounts.length)return nothing("No accounts yet");
+ return '<div class="wallet-group">'+data.accounts.map(a=>{
+  const expanded=a.id===walletExpanded, safe=esc(a.id), rows=expanded?ledger(a.id).slice(0,3):[];
+  const body=rows.length?'<ul class="wallet-activity">'+rows.map(t=>'<li><span><b>'+esc(t.label)+'</b><small>'+esc(shortDate(t.date)+" · "+t.meta)+'</small></span><b class="wallet-amount">'+walletAmount(signed(t.amount))+'</b></li>').join("")+'</ul>':nothing("No activity yet");
+  const mark=a.type==="Savings"?"M4 9h16v10H4zm4 0V7a4 4 0 0 1 8 0v2":a.type==="Investments"?"M4 19h16M6 15l4-4 3 2 5-6m-4 0h4v4":"M3.5 6.5h17v11h-17zM4 10h16m-13 4h4";
+  return '<section class="wallet-account"><button type="button" class="wallet-account-row" data-act="wallet-account" data-id="'+safe+'" aria-expanded="'+expanded+'" aria-controls="wallet-activity-'+safe+'"><span class="wallet-account-icon">'+icon(mark)+'</span><span class="wallet-account-name"><b>'+esc(a.name)+'</b><small>'+esc(a.type)+'</small></span><span class="wallet-amount">'+walletAmount(balanceText(a.id))+'</span><span class="wallet-expand" aria-hidden="true">'+icon("m7 10 5 5 5-5")+'</span></button><div id="wallet-activity-'+safe+'" class="wallet-activity-wrap"'+(expanded?'':' hidden')+'>'+ (expanded?'<h3>Recent activity</h3>'+body:"")+'</div></section>';
+ }).join("")+'</div>';
+}
+function walletRefresh(){
+ const pane=$("wallet-pane"), toggle=$("wallet-privacy");
+ if(!pane||!toggle)return;
+ pane.dataset.private=String(walletPrivate);toggle.innerHTML=icon(walletPrivate?walletIcons.masked:walletIcons.eye);
+ toggle.setAttribute("aria-label",walletPrivate?"Show amounts":"Hide amounts");
+ $("wallet-accounts").innerHTML=walletAccounts();
+}
+function openWallet(){
+ const wasOpen=sheet.open;
+ open("Wallet",'<div id="wallet-pane" data-private="false">'+walletProfile()+'<div class="wallet-section-title">Accounts</div><div id="wallet-accounts"></div>'+(typeof cloudWalletLink==="function"?cloudWalletLink():"")+'</div>');
+ const tools='<div class="wallet-tools"><button type="button" id="wallet-privacy" class="wallet-tool" data-act="wallet-privacy" aria-label="Hide amounts"></button><button type="button" class="wallet-tool" data-act="wallet-settings" aria-label="Settings">'+icon(walletIcons.settings)+'</button></div>';
+ $("close").insertAdjacentHTML("beforebegin",tools);
+ $("close").parentElement.classList.add("wallet-sheet-head");
+ walletRefresh();
+ if(wasOpen)$("wallet-privacy").focus({preventScroll:true});
+ sheet.scrollTop=0;
+}
+
+let homeBreakdownView="income";
+function homeBreakdownData(){
+ const [a,b]=dates("month"), current=cashFlow(a,b,today());
+ const due=data.bills.flatMap(bill=>{
+  const d=bill.repeat==="monthly"?occurrenceAt(bill,monthsFrom(bill.date,b)):bill.date;
+  return d&&d>=a&&d<=b&&!billPaid(bill,d)?[{label:bill.name,date:d,amount:bill.amount,detail:"Scheduled"}]:[];
+ }).sort((l,r)=>l.date.localeCompare(r.date));
+ return {flex:current.flex,other:current.other,paid:current.bill,due};
+}
+const homeBreakdownMeta={flex:["Amazon Flex","flex"],other:["Other income","other"],paid:["Bills paid","flex"],due:["Still due","other"]};
+function homeBreakdown(){
+ const billView=homeBreakdownView==="bills", figures=homeBreakdownData(), keys=billView?["paid","due"]:["flex","other"];
+ const parts=keys.map(key=>({key,color:homeBreakdownMeta[key][1],value:sum(figures[key],x=>x.amount)})), total=sum(parts,x=>x.value);
+ const controls='<div class="segments home-breakdown-switch" role="group" aria-label="Monthly breakdown views">'+[["income","Income"],["bills","Bills"]].map(([key,label])=>'<button type="button" data-act="home-breakdown-view" data-id="'+key+'" aria-pressed="'+(key===homeBreakdownView)+'">'+label+'</button>').join("")+'</div>';
+ const plot='<div class="income-donut-plot home-breakdown-plot"><svg viewBox="0 0 150 150" aria-hidden="true"><circle class="income-donut-track" cx="75" cy="75" r="60"/>'+donutArcs(parts,"home-breakdown-detail")+'</svg><div class="income-donut-center"><span>'+ (billView?"Still due":"Income")+'</span><b>'+m(billView?parts[1].value:total)+'</b></div></div>';
+ const legend='<div class="income-donut-legend home-breakdown-legend">'+parts.map(({key,color,value})=>'<button type="button" data-act="home-breakdown-detail" data-id="'+key+'"><i class="'+color+'" aria-hidden="true"></i><span>'+homeBreakdownMeta[key][0]+'</span><b>'+m(value)+'</b><span aria-hidden="true">›</span></button>').join("")+'</div>';
+ return '<div class="home-chart-head"><h2 id="home-breakdown-title">Monthly breakdown</h2><span>'+esc(new Date().toLocaleDateString("en-US",{month:"long"}))+'</span></div>'+controls+'<div class="home-breakdown-body">'+plot+legend+'</div>';
+}
+function selectHomeBreakdown(key){
+ if(!["income","bills"].includes(key))return;
+ const card=$("home-breakdown");if(!card)return;
+ homeBreakdownView=key;card.innerHTML=homeBreakdown();
+ card.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+}
+function homeBreakdownDetails(key){
+ if(!Object.hasOwn(homeBreakdownMeta,key))return;
+ const rows=homeBreakdownData()[key];
+ const content=(key==="due"?rows:[...rows].sort((a,b)=>b.date.localeCompare(a.date))).map(x=>'<div class="item"><span class="itemcopy"><b>'+esc(x.label)+'</b><small>'+display(x.date)+' · '+esc(x.detail)+'</small></span><span class="amount">'+m(x.amount)+'</span></div>').join("");
+ open(homeBreakdownMeta[key][0],'<p class="note">This month</p>'+(rows.length?'<div class="report-detail">'+content+'</div>':nothing("No entries this month")));
+}
+
+function home(){
+ const [a,b]=dates("week"), week=inRange(a,b), d=today(), t=inRange(d,d), upcoming=billsOpen()[0];
+ return walletAvatar()+'<section id="home-chart" class="home-chart" aria-labelledby="home-chart-title">'+homeTimeline()+'</section>'+balanceCard()+'<section id="home-breakdown" class="home-breakdown" aria-labelledby="home-breakdown-title">'+homeBreakdown()+'</section>'+monthShortcut()+section("Accounts",button("See all","accounts","smallaction"))+accountsList()+section("Budget",button("Open","budget","smallaction"))+'<div class="panel">'+(upcoming?item(esc(upcoming.bill.name),display(upcoming.due),m(upcoming.bill.amount),"bill",upcoming.bill.id,"◷"):item("Next bill","No bills scheduled","Add","newbill","","◷"))+'</div>'+section("Amazon Flex",button("Open","routes","smallaction"))+'<div class="panel flexgrid"><div><small>Today</small><b>'+m(sum(t,r=>r.pay))+'</b><small>'+hours(sum(t,r=>r.minutes))+'</small></div><div><small>This week</small><b>'+m(sum(week,r=>r.pay))+'</b><small>'+hours(sum(week,r=>r.minutes))+'</small></div></div>';
+}
+function segments(opts,current,act){return '<div class="segments" role="group">'+opts.map(([v,s])=>'<button type="button" aria-pressed="'+(v===current)+'" data-act="'+act+'" data-id="'+v+'">'+s+'</button>').join("")+'</div>'}
+let routeHistoryRange="", routeHistoryOpen=new Set();
+function routeDayGroups(rows,rangeKey){
+ const days=new Map();
+ for(const r of rows){
+  if(!days.has(r.date))days.set(r.date,[]);
+  days.get(r.date).push(r);
+ }
+ const key=rangeKey+":"+(rows[0]?.date??"");
+ if(routeHistoryRange!==key){routeHistoryRange=key;routeHistoryOpen=new Set(rows.length?[rows[0].date]:[]);}
+ return [...days].map(([d,blocks])=>{
+  const day=new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",year:"numeric"});
+  const total=m(sum(blocks,r=>r.pay)), work=hours(sum(blocks,r=>r.minutes));
+  const entries=blocks.slice().reverse().map((r,i)=>item("Route #"+(i+1),hours(r.minutes),m(r.pay),"route",r.id)).join("");
+  return '<details class="route-day" data-route-day="'+d+'"'+(routeHistoryOpen.has(d)?" open":"")+'><summary><span><b>'+esc(day)+'</b><small>'+blocks.length+' '+(blocks.length===1?"block":"blocks")+' · '+work+'</small></span><b class="route-day-pay">'+total+'</b><span class="route-day-chevron" aria-hidden="true">'+icon("m7 10 5 5 5-5")+'</span></summary><div class="route-day-entries">'+entries+'</div></details>';
+ }).join("");
+}
+function routeWeekCompare(weekly,d){
+ const [a]=dates("week",-1), latest=shiftDate(d,-7), previous=inRange(a,latest);
+ const payWas=sum(previous,r=>r.pay), hoursWas=sum(previous,r=>r.minutes);
+ const payDelta=sum(weekly,r=>r.pay)-payWas, delta=sum(weekly,r=>r.minutes)-hoursWas;
+ const roundedMinutes=Math.round(Math.abs(delta)*100/60)*60/100;
+ const hoursDelta=(roundedMinutes?(delta>0?"+":"−"):"")+hours(roundedMinutes);
+ const weekday=new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"long"});
+ const metric=(title,was,change)=>'<div><dt>'+title+'</dt><dd><b>'+was+'</b><span class="route-week-delta" aria-label="'+esc("Change: "+change)+'">'+change+'</span></dd></div>';
+ return '<div class="route-week-compare"><div class="route-week-compare-head"><h3>Vs. last week</h3><span>Through '+weekday+'</span></div><dl>'+metric("Last week’s pay",m(payWas),signed(payDelta))+metric("Last week’s hours",hours(hoursWas),hoursDelta)+'</dl></div>';
+}
+
+function routes(){
+ const history=routeMode==="history", next=history?"recent":"history";
+ const title=heading("Routes",button(history?"Overview":"History","route-mode","title-action routes-switch",next));
+ if(!history){
+  const d=today(), [start]=dates("week"), daily=inRange(d,d), weekly=inRange(start,d);
+  return title+'<section class="routes-today" aria-label="Today"><div class="routes-today-top"><h2>Today</h2><time datetime="'+d+'">'+new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})+'</time></div><div class="routes-pay">'+m(sum(daily,r=>r.pay))+'</div><div class="routes-today-hours">'+hours(sum(daily,r=>r.minutes))+' worked</div>'+button("+ Log a block","route","primary routes-log")+'</section>'+
+  '<section class="routes-week" aria-label="This week">'+section("This week")+'<dl class="routes-metrics"><div><dt>Pay</dt><dd>'+m(sum(weekly,r=>r.pay))+'</dd></div><div><dt>Hours</dt><dd>'+hours(sum(weekly,r=>r.minutes))+'</dd></div><div><dt>Blocks</dt><dd>'+weekly.length+'</dd></div></dl>'+routeWeekCompare(weekly,d)+'</section>';
+ }
+ const [a,b,when]=dates(period,offset),rows=inRange(a,b);
+ const controls=segments([["week","Week"],["month","Month"],["all","All time"]],period,"period")+(period==="all"?"":'<div class="period line"><button type="button" class="secondary" data-act="older" aria-label="Previous period">‹</button><small>'+when+'</small><button type="button" '+(offset===0?"disabled ":"")+'class="secondary" data-act="newer" aria-label="Next period">›</button></div>');
+ return title+controls+'<section class="routes-history" aria-label="Selected period">'+section("Blocks",'<small>'+rows.length+' · '+hours(sum(rows,r=>r.minutes))+' · '+m(sum(rows,r=>r.pay))+'</small>')+
+ (rows.length?'<div class="route-day-groups">'+routeDayGroups(rows,a+":"+b)+'</div>':nothing("No blocks logged in this period"))+'</section>';
+}
+function cashFlow(start,end,finish=end){
+ const inPeriod=x=>x.date>=start&&x.date<=finish;
+ // Imported history contributes to earnings, not to any account’s balance.
+ const flex=data.routes.filter(inPeriod).map(r=>({date:r.date,label:"Amazon Flex",amount:r.pay,detail:r.account?label(r.account):"No balance change"}));
+ const other=[];
+ for(const p of data.plans)if(p.kind==="income"&&inPeriod(p)){
+  const row={date:p.date,label:p.source,amount:p.amount,detail:p.direct?"Split across accounts":label(p.from)};
+  (isFlexSource(p.source)?flex:other).push(row);
+ }
+ const expenses=data.tx.filter(t=>inPeriod(t)&&!t.to&&t.amount<0&&(t.type?t.type!=="adjustment":t.bill||t.label!=="Balance correction"));
+ const txRows=items=>items.map(t=>({date:t.date,label:t.label,amount:-t.amount,detail:label(t.account)}));
+ const bill=txRows(expenses.filter(t=>t.bill||t.type==="bill")), spending=txRows(expenses.filter(t=>!t.bill&&t.type!=="bill"));
+ const incoming=[...flex,...other], outgoing=[...bill,...spending];
+ return {start,end,finish,flex,other,bill,spending,incoming,outgoing,net:sum(incoming,x=>x.amount)-sum(outgoing,x=>x.amount)};
+}
+function monthFigures(step){const [a,b,name]=dates("month",step);return {...cashFlow(a,b,step===0?today():b),name}}
+function forecast(fig){
+ const previous=new Date(fig.start+"T12:00:00");previous.setDate(previous.getDate()-1);
+ const prior=date(previous), due=data.bills.map(b=>({b,next:billDue(b),count:owedThrough(b,fig.end),late:owedThrough(b,prior)})).filter(x=>x.count>0).sort((a,b)=>(a.next??"9999").localeCompare(b.next??"9999"));
+ const reserve=sum(due,x=>x.count*x.b.amount);
+ const cashAccounts=data.accounts.filter(a=>a.type==="Checking"||a.type==="Cash"), total=cashAccounts.length&&cashAccounts.every(a=>a.opening!==null)?sum(cashAccounts,a=>balance(a.id)):null;
+ return {due,reserve,total,left:total===null?null:total-reserve};
+}
+const totals={incoming:"Money in",outgoing:"Money out",flex:"Flex pay",other:"Other income",bill:"Bills paid",spending:"Other spending"};
+const totalButton=(key,total)=>'<button type="button" class="smallaction" data-act="month-detail" data-id="'+key+'" aria-label="'+totals[key]+': '+m(total)+'">'+m(total)+' <span aria-hidden="true">›</span></button>';
+const periodAmount=(name,rows,key)=>item(name,"",m(sum(rows,x=>x.amount)),"month-detail",key);
+function monthShortcut(){
+ const z=monthFigures(0);return '<div class="panel month-shortcut">'+item("This Month","Money in and out",signed(z.net),"open-month","","↗")+'</div>';
+}
+function changeMonth(step,focus=""){
+ const n=monthOffset+step;if(n>0||n< -1200)return;monthOffset=n;render();
+ if(focus)view.querySelector('[data-act="'+focus+'"]')?.focus({preventScroll:true});
+}
+function bindMonthSwipe(){
+ const controls=view.querySelector(".month-controls");let start;
+ controls?.addEventListener("touchstart",e=>{if(e.touches.length!==1){start=null;return;}const t=e.touches[0];start=[t.clientX,t.clientY];},{passive:true});
+ controls?.addEventListener("touchend",e=>{if(!start||!e.changedTouches.length)return;const t=e.changedTouches[0],dx=t.clientX-start[0],dy=t.clientY-start[1];start=null;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5)changeMonth(dx>0?-1:1);},{passive:true});
+ controls?.addEventListener("touchcancel",()=>{start=null;},{passive:true});
+}
+function monthly(){
+ const z=monthFigures(monthOffset), w=monthOffset===0?forecast(z):null;
+ const controls='<div class="line month-controls"><button type="button" class="secondary" data-act="month-older" aria-label="Previous month">‹</button><b>'+esc(z.name)+'</b><button type="button" class="secondary" data-act="month-newer" aria-label="Next month" '+(monthOffset===0?"disabled":"")+'>›</button></div>';
+ const cash=w?section("Cash after bills")+'<div class="panel forecast-panel"><div class="line forecast-main"><div><b>'+ (w.left===null?"—":m(w.left))+'</b><small>'+(w.left===null?"Set a checking or cash balance":"Checking and cash, minus unpaid bills")+'</small></div></div>'+item("Unpaid bills","Through "+display(z.end),m(w.reserve),"month-detail","unpaid")+'</div>':"";
+ return button(monthBack==="home"?"‹ Home":"‹ Budget","close-month","toplink")+heading("Monthly money")+controls+
+ '<section class="hero month-net"><div class="eyebrow">'+(monthOffset===0?"Net this month":"Net for the month")+'</div><div class="big">'+signed(z.net)+'</div><small>Income minus spending</small></section>'+
+ '<div class="month-group">'+section("Money in",totalButton("incoming",sum(z.incoming,x=>x.amount)))+'<div class="panel">'+periodAmount("Flex pay",z.flex,"flex")+periodAmount("Other income",z.other,"other")+'</div></div>'+
+ '<div class="month-group">'+section("Money out",totalButton("outgoing",sum(z.outgoing,x=>x.amount)))+'<div class="panel">'+periodAmount("Bills paid",z.bill,"bill")+periodAmount("Other spending",z.spending,"spending")+'</div></div>'+cash;
+}
+function monthDetails(id){
+ const z=monthFigures(monthOffset);let title,rows;
+ if(id==="unpaid"&&monthOffset===0){title="Unpaid bills";rows=forecast(z).due.map(({b,next,count,late})=>({label:b.name,date:next,amount:b.amount*count,detail:[count>1?count+" unpaid":"",late?late+" overdue":""].filter(Boolean).join(" · ")}))}
+ else if(Object.hasOwn(totals,id)){title=totals[id];rows=[...z[id]].sort((a,b)=>b.date.localeCompare(a.date))}
+ else return;
+ open(esc(title),rows.length?'<div class="month-detail">'+rows.map(r=>'<div class="item"><span class="itemcopy"><b>'+esc(r.label)+'</b><small>'+[r.date?display(r.date):"",r.detail?esc(r.detail):""].filter(Boolean).join(" · ")+'</small></span><span class="amount">'+m(r.amount)+'</span></div>').join("")+'</div>':nothing("No entries"));
+}
+const reportPeriods=[["week","Week"],["month","Month"],["quarter","Quarter"],["year","Year"]];
+const shortDate=s=>new Date(s+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric"});
+function shiftDate(s,n){const d=new Date(s+"T12:00:00");d.setDate(d.getDate()+n);return date(d)}
+function reportBounds(step){
+ const d=new Date(),y=d.getFullYear(),mo=d.getMonth();
+ let a,b,name;
+ if(reportPeriod==="week"){[a,b]=dates("week",step);name=shortDate(a)}
+ else if(reportPeriod==="month"){[a,b]=dates("month",step);name=new Date(a+"T12:00:00").toLocaleDateString("en-US",{month:"short"})}
+ else if(reportPeriod==="quarter"){const start=new Date(y,Math.floor(mo/3)*3+step*3,1);a=date(start);b=date(new Date(start.getFullYear(),start.getMonth()+3,0));name="Q"+(Math.floor(start.getMonth()/3)+1)+" ’"+String(start.getFullYear()).slice(-2)}
+ else{a=date(new Date(y+step,0,1));b=date(new Date(y+step,11,31));name=String(y+step)}
+ return {a,b,name,finish:step===0?today():b};
+}
+const reportRange=x=>shortDate(x.a)+" – "+display(x.b);
+function reportData(step){const d=reportBounds(step);return {...d,...cashFlow(d.a,d.b,d.finish)}}
+function reportCompare(z){
+ const prev=reportBounds(-1),days=Math.round((Date.parse(z.finish)-Date.parse(z.a))/86400000);
+ const asOf=shiftDate(prev.a,days);return cashFlow(prev.a,prev.b,asOf<prev.b?asOf:prev.b);
+}
+function rail(columns){
+ const incomingOnly=reportView==="income", max=Math.max(1,...columns.map(c=>Math.max(c.up,incomingOnly?0:c.down)));
+ return '<div class="report-rail" id="report-rail" role="group" aria-label="Select a reporting period">'+columns.map(c=>{
+  const inHeight=Math.round(c.up*100/max),outHeight=Math.round(c.down*100/max),tag=reportRange(c)+", income "+m(c.up)+(incomingOnly?"":", spending "+m(c.down));
+  return '<button type="button" class="report-barcell" data-act="report-select" data-id="'+c.step+'" aria-label="'+esc(tag)+'" aria-pressed="'+(c.step===reportOffset)+'"><span class="report-bars" aria-hidden="true"><i class="report-in" style="--ht:'+inHeight+'%"></i>'+(incomingOnly?"":'<i class="report-out" style="--ht:'+outHeight+'%"></i>')+'</span><span class="report-barlabel">'+esc(c.name)+'</span></button>';
+ }).join("")+'</div><div class="report-legend"><span><i class="report-in"></i>Income</span>'+(incomingOnly?"":'<span><i class="report-out"></i>Total Spend</span>')+'</div>';
+}
+function bindReportChart(){const r=$("report-rail");if(!r)return;r.scrollLeft=Number.isFinite(reportScroll)?reportScroll:r.scrollWidth}
+const rIcons={income:"M7 7h10l-2 3 3 5a3 3 0 0 1-2.5 4h-7a3 3 0 0 1-2.5-4l3-5-2-3zm5 5v5m-1.6-2.5h3.2",spend:"M4 7h16v10H4zM8 11h.01M16 13h.01M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",net:"M5 12a7 7 0 1 0 14 0 7 7 0 0 0-14 0zm4-1.5h6m-6 3h6",budget:"M5 5h14v14H5zM9 9h2m-1-1v2m3 0h3m-6 4h.01m4 0h2m-2 2h2"};
+function rRow(title,amount,action,id="",which="income",sub="",tail="›"){
+ return button('<span class="report-row-icon">'+icon(rIcons[which]??rIcons.income)+'</span><span class="report-row-copy"><b>'+esc(title)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</span><span class="report-row-value">'+amount+'</span><span class="report-row-tail" aria-hidden="true">'+tail+'</span>',action,"report-row",id);
+}
+function reportBillOverview(z){
+ const prev=shiftDate(z.a,-1),todayStr=today(), recent=data.bills.map(b=>({b,next:billDue(b),count:owedThrough(b,z.b)-owedThrough(b,prev)})).filter(x=>x.count>0);
+ const overdue=data.bills.map(b=>({b,count:owedThrough(b,shiftDate(todayStr,-1)),due:billDue(b)})).filter(x=>x.count>0);
+ const days=Array.from({length:7},(_,i)=>shiftDate(todayStr,i)), until=days.at(-1),soon=[];
+ for(const b of data.bills){
+  if(b.repeat!=="monthly"){if(b.date>=todayStr&&b.date<=until&&!billPaid(b))soon.push({b,d:b.date});continue;}
+  const paid=paymentsFor(b), start=Math.max(0,monthsFrom(b.date,todayStr)), end=monthsFrom(b.date,until);
+  for(let i=start;i<=end;i++){const d=occurrenceAt(b,i);if(d&&d>=todayStr&&d<=until&&!paid.has(d))soon.push({b,d})}
+ }
+ soon.sort((x,y)=>x.d.localeCompare(y.d));
+ const calendar='<div class="report-days" aria-label="Next seven days">'+days.map((d,i)=>{const time=new Date(d+"T12:00:00"),num=soon.filter(x=>x.d===d).length;return '<span class="'+(i===0?"is-today":"")+'" aria-label="'+display(d)+(num?", "+num+" bills due":"")+'"><small>'+time.toLocaleDateString("en-US",{weekday:"short"})+'</small><b>'+Number(d.slice(-2))+'</b><i '+(num?"":'class="off"')+'></i></span>'}).join("")+'</div>';
+ const pastDue=overdue.length?'<div class="panel report-list">'+overdue.map(({b,count,due})=>item(esc(b.name),display(due)+(count>1?" · "+count+" unpaid":""),m(b.amount*count),"bill",b.id,"!")).join("")+'</div>':"";
+ return section("Bills")+'<div class="report-group">'+rRow("Paid in period",m(sum(z.bill,x=>x.amount)),"report-detail","bill","spend")+rRow("Still due in period",m(sum(recent,x=>x.b.amount*x.count)),"report-detail","unpaid","spend")+'</div><div class="panel report-coming"><div class="line"><h2>Coming up</h2><b>'+m(sum(soon,x=>x.b.amount))+'</b></div><small>'+soon.length+' '+(soon.length===1?"bill":"bills")+' in the next 7 days</small>'+calendar+(soon.length?soon.map(({b,d})=>item(esc(b.name),shortDate(d),m(b.amount),"bill",b.id)).join(""):"")+'</div>'+(pastDue?section("Overdue now")+pastDue:"");
+}
+function reportAccounts(z){
+ return section("Accounts")+'<div class="report-caption">Current balance · logged change for the selected period</div>'+(data.accounts.length?'<div class="panel report-list">'+data.accounts.map(a=>{
+  const change=sum(ledger(a.id).filter(t=>t.date>=z.a&&t.date<=z.finish),t=>t.amount);
+  return item(esc(a.name),signed(change)+" in period",balanceText(a.id),"account",a.id,a.type==="Savings"?"◎":"$");
+ }).join("")+'</div>':nothing("No accounts yet"));
+}
+function reportFlex(z){
+ const rows=inRange(z.a,z.finish),pay=sum(rows,r=>r.pay);
+ return section("Flex",button("View blocks","report-detail","smallaction","routes"))+'<div class="panel report-flex"><div><small>Pay</small><b>'+m(pay)+'</b></div><div><small>Hours</small><b>'+hours(sum(rows,r=>r.minutes))+'</b></div><div><small>Blocks</small><b>'+rows.length+'</b></div></div>';
+}
+function donutArcs(parts,action){
+ const total=sum(parts,x=>x.value), showParts=parts.filter(x=>x.value>0);
+ let start=0;
+ return showParts.map(({key,color,value})=>{
+  const portion=100*value/total, gap=showParts.length>1?Math.min(1.1,portion/4):0, offset=-(start+gap/2);start+=portion;
+  return '<circle class="income-donut-arc '+(color??key)+'" cx="75" cy="75" r="60" pathLength="100" transform="rotate(-90 75 75)" stroke-dasharray="'+(portion-gap)+' '+(100-portion+gap)+'" stroke-dashoffset="'+offset+'" data-act="'+action+'" data-id="'+key+'"/>';
+ }).join("");
+}
+function incomeDonut(z){
+ const parts=[{key:"flex",title:"Amazon Flex",value:sum(z.flex,x=>x.amount)},{key:"other",title:"Other income",value:sum(z.other,x=>x.amount)}];
+ const total=sum(parts,x=>x.value),arcs=donutArcs(parts,"report-detail");
+ const legend=parts.map(({key,title,value})=>'<button type="button" data-act="report-detail" data-id="'+key+'"><i class="'+key+'" aria-hidden="true"></i><span>'+title+'<small>'+(total?Math.round(value*100/total)+"%":"—")+'</small></span><b>'+m(value)+'</b><span aria-hidden="true">›</span></button>').join("");
+ return '<section class="income-donut" aria-labelledby="income-breakdown-title"><h2 id="income-breakdown-title">Income breakdown</h2><div class="income-donut-plot"><svg viewBox="0 0 150 150" aria-hidden="true"><circle class="income-donut-track" cx="75" cy="75" r="60"/>'+arcs+'</svg><div class="income-donut-center"><span>Total income</span><b>'+m(total)+'</b></div></div><div class="income-donut-legend">'+legend+'</div></section>';
+}
+
+function analytics(){
+ const columns=Array.from({length:18},(_,i)=>{const step=i-17,c=reportData(step);return {...c,step,up:sum(c.incoming,x=>x.amount),down:sum(c.outgoing,x=>x.amount)}});
+ const z=columns[reportOffset+17], isIncome=reportView==="income",compare=reportOffset===0?reportCompare(z):null;
+ const delta=compare?z.net-compare.net:0;
+ const periodText=reportRange(z)+(reportOffset===0?" · to date":"");
+ const header=heading("Analytics")+'<div class="report-top" role="group" aria-label="Analytics views">'+[["overview","Overview"],["income","Income"]].map(([key,title])=>'<button type="button" aria-pressed="'+(key===reportView)+'" data-act="report-view" data-id="'+key+'">'+title+'</button>').join("")+'</div>'+
+ '<div class="report-periods" role="group" aria-label="Reporting interval">'+reportPeriods.map(([key,title])=>'<button type="button" aria-pressed="'+(key===reportPeriod)+'" data-act="report-period" data-id="'+key+'">'+title+'</button>').join("")+'</div>'+rail(columns)+'<div class="report-range">'+esc(periodText)+'</div>';
+ if(isIncome)return header+incomeDonut(z)+'<div class="report-group">'+rRow("Total Income",m(z.up),"report-detail","incoming","income")+rRow("Amazon Flex",m(sum(z.flex,x=>x.amount)),"report-detail","flex","income")+rRow("Other Income",m(sum(z.other,x=>x.amount)),"report-detail","other","income")+'</div>'+reportFlex(z);
+ const breakdown=reportSpendOpen?'<div class="report-inner">'+rRow("Bills paid",m(sum(z.bill,x=>x.amount)),"report-detail","bill","spend")+rRow("Other spending",m(sum(z.spending,x=>x.amount)),"report-detail","spending","spend")+'</div>':"";
+ return header+'<div class="report-group">'+rRow("Income",m(z.up),"report-view","income","income")+rRow("Total Spend",m(z.down),"report-spend","","spend","",reportSpendOpen?"⌃":"⌄")+breakdown+
+ rRow("Net Income",signed(z.net),"report-detail","net","net",compare&&compare.incoming.length+compare.outgoing.length?signed(delta)+" vs prior period to date":"","ⓘ")+
+ '<div class="report-budget-link">'+rRow("Open Budget","","budget","","budget","Bills and distributions")+'</div></div>'+reportAccounts(z)+reportBillOverview(z)+reportFlex(z);
+}
+function reportDetails(id){
+ const z=reportData(reportOffset);
+ if(id==="net"){open("Net Income",'<div class="report-group report-detail">'+rRow("Income",m(sum(z.incoming,x=>x.amount)),"report-detail","incoming")+rRow("Total Spend",m(sum(z.outgoing,x=>x.amount)),"report-detail","outgoing","spend")+'</div><p class="note">Income minus spending. Transfers between your accounts aren’t counted.</p>');return}
+ if(id==="routes"){
+  const rs=inRange(z.a,z.finish);open("Flex blocks",rs.length?'<div class="report-detail">'+rs.map(r=>item(display(r.date),hours(r.minutes),m(r.pay),"route",r.id,"↗")).join("")+'</div>':nothing("No blocks logged"));return;
+ }
+ if(id==="unpaid"){
+  const prev=shiftDate(z.a,-1),ids=data.bills.map(b=>({b,count:owedThrough(b,z.b)-owedThrough(b,prev)})).filter(x=>x.count>0);
+  open("Still due in period",ids.length?'<div class="report-detail">'+ids.map(x=>item(esc(x.b.name),x.count>1?x.count+" payments":"",m(x.count*x.b.amount),"bill",x.b.id,"◷")).join("")+'</div>':nothing("No unpaid bills in this period"));return;
+ }
+ if(!Object.hasOwn(totals,id))return;
+ const rows=[...z[id]].sort((a,b)=>b.date.localeCompare(a.date));
+ open(esc(id==="flex"?"Amazon Flex":totals[id]),rows.length?'<div class="report-detail">'+rows.map(x=>'<div class="item"><span class="itemcopy"><b>'+esc(x.label)+'</b><small>'+display(x.date)+' · '+esc(x.detail)+'</small></span><span class="amount">'+m(x.amount)+'</span></div>').join("")+'</div>':nothing("No entries"));
+}
+function reportAction(a,id){
+ const r=$("report-rail");if(r)reportScroll=r.scrollLeft;
+ if(a==="report-detail"){reportDetails(id);return}
+ if(a==="report-period"&&reportPeriods.some(x=>x[0]===id)){reportPeriod=id;reportOffset=0;reportScroll=NaN;}
+ else if(a==="report-view"&&["income","overview"].includes(id))reportView=id;
+ else if(a==="report-select"){const n=Number(id);if(Number.isInteger(n)&&n>=-17&&n<=0)reportOffset=n;else return}
+ else if(a==="report-spend")reportSpendOpen=!reportSpendOpen;
+ else return;
+ render();
+ const selected=view.querySelector('[data-act="'+a+'"]'+(id?'[data-id="'+id+'"]':""));
+ if(a!=="report-view"||selected)selected?.focus({preventScroll:true});
+}
+function budget(){
+ const canSplit=data.accounts.some(a=>unplanned(a.id)>0);
+ const plans=data.plans.slice().reverse().sort((a,b)=>b.date.localeCompare(a.date));
+ return heading("Budget")+monthShortcut()+'<div class="actions'+(canSplit?"":" budget-one-action")+'">'+button("+ Add income","income")+(canSplit?button("Split Flex pay","planflex"):"")+'</div>'+section("Distributions")+(plans.length?plans.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b class="amount">'+m(p.amount)+'</b></div><small>'+display(p.date)+' · '+(p.direct?"Split deposit":displayName(p.from))+'</small>'+(p.direct?'<div class="line part"><span>'+displayName(p.from)+'<small>'+m(p.amount-sum(p.parts,a=>a.amount))+'</small></span></div>':"")+p.parts.map((a,i)=>'<div class="line part"><span>'+displayName(a.to)+'<small>'+m(a.amount)+(p.direct?"":' · '+(a.moved?"Moved":"Planned"))+'</small></span>'+((p.recordedOnSave||p.direct)?"":button(a.moved?"Undo":"Mark moved","move","",p.id+":"+i))+'</div>').join("")+(!p.direct&&p.parts.length&&p.amount>sum(p.parts,a=>a.amount)?'<small>'+displayName(p.from)+': '+m(p.amount-sum(p.parts,a=>a.amount))+'</small>':"")+button("Remove entry","remove-plan","screen-btn danger",p.id)+'</section>').join(""):nothing("No distributions yet"))+(data.legacy.length?section("Previous payout log")+data.legacy.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b>'+m(p.amount)+'</b></div><small>'+display(p.date)+' · Not included in balances</small>'+p.parts.map((a,i)=>'<div class="line part"><span>'+esc(a.name)+'<small>'+m(a.amount)+'</small></span>'+button(a.done?"Undo":"Mark moved","move-old","",p.id+":"+i)+'</div>').join("")+'</section>').join(""):"")+section("Bills",button("+ Add bill","newbill","smallaction"))+(data.bills.length?'<div class="panel">'+billRows()+'</div>':nothing("No bills scheduled"));
+}
+function accountScreen(){
+ const a=ac(focusAccount);if(!a)return heading("Accounts",'<div class="accounttools">'+button("+ Add","newaccount","title-action")+'<button type="button" class="round-action" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 12h3m4 0h9M4 17h11m4 0h1"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button></div>')+accountsList()+'<div class="actions">'+button("Transfer","transfer")+button("Record spending","spend")+'</div>';
+ const l=ledger(a.id);return button(accountReturn.page==="home"?"‹ Home":accountReturn.page==="analytics"?"‹ Analytics":"‹ All accounts","account-back","toplink")+heading(esc(a.name),button("Rename","rename-account","title-action",a.id))+'<section class="hero account-card"><div class="eyebrow">'+esc(a.type)+' balance</div><div class="big">'+balanceText(a.id)+'</div><small>'+(a.opening===null?"Starting balance not set":"Tracked balance")+'</small></section><div class="actions">'+button(a.opening===null?"Set balance":"Correct balance","balance","secondary",a.id)+(a.id===data.flex?'<span class="secondary deposit-tag"><i aria-hidden="true"></i>Flex deposit account</span>':button("Set for Flex","flexaccount","secondary",a.id))+'</div>'+section("Activity")+(l.length?'<div class="panel">'+l.map(t=>item(esc(t.label),display(t.date)+" · "+esc(t.meta),signed(t.amount),t.kind,t.id,t.amount<0?"−":"+")).join("")+'</div>':nothing("No activity yet"));
+}
+function render(){if(document.body.dataset.auth!=="unlocked")return;for(const id of Object.keys(titles)){const b=$(id);if(!b)continue;if(page===id||(page==="accounts"&&id===(accountReturn.page==="analytics"?"analytics":"home")))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}document.body.dataset.page=page;view.innerHTML=(readError?'<p class="error">Saved data couldn’t be loaded. Nothing will be overwritten.</p>':"")+(page==="budget"&&monthOpen?monthly():({home,routes,budget,analytics,accounts:accountScreen}[page])());if(page==="home")captureCarousel();if(page==="budget"&&monthOpen)bindMonthSwipe();if(page==="analytics")bindReportChart();}
+function go(p,id=""){page=p;focusAccount=id;monthOpen=false;render();window.scrollTo(0,0)}
+function open(title,html){const wasOpen=sheet.open;if(!wasOpen)dialogFocus=document.activeElement;body.innerHTML='<div class="line"><h2 id="sheet-title">'+title+'</h2><button id="close" type="button" aria-label="Close">×</button></div>'+html;$("close").onclick=()=>sheet.close();if(!sheet.open){sheet.showModal();$("close").focus({preventScroll:true});}}
+function err(s){const el=$("formerror");if(el)el.textContent=s;else flash(s)}
+function form(title,fields,cta,run){open(title,'<form id="editor">'+fields+'<p class="error" role="alert" id="formerror"></p><button class="primary" type="submit">'+cta+'</button></form>');$("editor").onsubmit=e=>{e.preventDefault();try{if(run(new FormData(e.currentTarget)))sheet.close()}catch(ex){err(ex.message)}}}
+const input=(name,title,o={})=>'<label>'+title+'<input type="'+(o.type??"text")+'" name="'+name+'" value="'+esc(o.value??"")+'" '+(o.type==="number"?'inputmode="decimal" step="'+(o.step??".01")+'" min="'+(o.min??"0")+'" max="'+(o.max??"100000000")+'" ':'')+(o.type==="text"||!o.type?'maxlength="70" ':'')+(o.placeholder?'placeholder="'+esc(o.placeholder)+'" ':'')+(o.optional?"":"required")+'></label>';
+const select=(n,t,opts,hit)=>'<label>'+t+'<select name="'+n+'">'+opts.map(([key,text])=>'<option value="'+esc(key)+'"'+(key===hit?" selected":"")+'>'+esc(text)+'</option>').join("")+'</select></label>';
+const opts=(omit="")=>data.accounts.filter(a=>a.id!==omit).map(a=>[a.id,a.name]);
+const acct=(n,t,hit,omit="")=>select(n,t,opts(omit),hit);
+const dateIn=(title="Date",value=today())=>input("date",title,{type:"date",value});
+const amountIn=(title="Amount ($)",opts={})=>input("amount",title,{type:"number",min:".01",...opts});
+function checked(f){const d=f.get("date");if(!okDate(d)||d>today())throw Error("Use today or an earlier date.");return d}
+function textVal(f,k){const t=String(f.get(k)??"").trim();if(!named(t))throw Error("Enter a name.");return t}
+function moneyVal(f,k,min=1){const s=f.get(k),n=cash(s);if(s===null||s===""||!isInt(n,min))throw Error("Enter a valid amount.");return n}
+function accountVal(f,k){const id=f.get(k);if(!ac(id))throw Error("Choose an account.");return id}
+function approve(title,copy,cta,run){open(title,'<p class="note">'+copy+'</p><button id="confirm" class="primary">'+cta+'</button>');$("confirm").onclick=()=>{try{if(run())sheet.close()}catch(e){flash(e.message)}}}
+function routeForm(id){
+ const r=data.routes.find(r=>r.id===id);if(!r&&!ac(data.flex)){if(!data.accounts.length)return accountForm(()=>flexForm(()=>routeForm()));return flexForm(()=>routeForm());}const dest=r?r.account:data.flex;
+ const del=r?button("Delete block","delete-route","danger",r.id):"";
+ form(r?"Edit block":"Log a block",amountIn("Pay ($)",{min:"0",value:r?r.pay/100:""})+input("hours","Hours worked",{type:"number",min:".01",max:"24",step:".01",value:r?Number((r.minutes/60).toFixed(2)):""})+'<p class="note">'+(dest?'Adds to '+displayName(dest):'Previous block · Does not change balances')+'</p>'+del,r?"Save changes":"Save block",f=>{
+  const pay=moneyVal(f,"amount",0),h=Number(f.get("hours"));if(!(h>0&&h<=24))throw Error("Enter hours between 0.01 and 24.");
+  const next={...data,routes:r?data.routes.map(x=>x.id===r.id?{...x,pay,minutes:Math.round(h*6000)/100}:x):[...data.routes,{id:uuid(),date:today(),pay,minutes:Math.round(h*6000)/100,account:dest}]};
+  if(dest&&unplanned(dest,next)<0)throw Error("Adjust the Flex distribution before lowering this block’s pay.");
+  return save(next,"Block saved");
+ });
+}
+function accountForm(after){
+ form("Add account",input("name","Account name")+select("type","Type",[["","Choose a type"],...types.map(t=>[t,t])],"")+amountIn("Current balance ($)",{min:"-100000000"}),"Add account",f=>{
+  const name=textVal(f,"name"),type=f.get("type"),opening=moneyVal(f,"amount",-max);
+  if(!types.includes(type))throw Error("Choose an account type.");
+  if(data.accounts.some(a=>a.name.toLowerCase()===name.toLowerCase()))throw Error("An account already has that name.");
+  const saved=save({...data,accounts:[...data.accounts,{id:uuid(),name,type,opening}]},"Account added");
+  if(saved&&after)setTimeout(after,20);return saved;
+ })
+}
+function renameAccount(id){const a=ac(id);if(!a)return;form("Rename account",input("name","Account name",{value:a.name}),"Save name",f=>{
+ const name=textVal(f,"name");if(data.accounts.some(a=>a.id!==id&&a.name.toLowerCase()===name.toLowerCase()))throw Error("An account already has that name.");
+ return save({...data,accounts:data.accounts.map(a=>a.id===id?{...a,name}:a)},"Name saved");
+})}
+function flexForm(after){
+ if(!data.accounts.length)return accountForm(()=>flexForm(after));
+ form("Flex deposit account",select("flex","Account",[["","Choose an account"],...opts()],data.flex??"")+'<p class="note">New blocks go here. Past blocks stay where you recorded them.</p>',"Save account",f=>{
+  const saved=save({...data,flex:accountVal(f,"flex")},"Flex account saved");
+  if(saved&&after)setTimeout(after,20);return saved;
+ })
+}
+function balanceForm(id){const a=ac(id);if(!a)return;form(a.opening===null?"Set current balance":"Correct balance",amountIn("Current balance ($)",{min:"-100000000",value:a.opening===null?"":balance(id)/100})+'<p class="note">Enter what the account shows now, including money you’ve already logged.</p>',"Save balance",f=>{
+ const target=moneyVal(f,"amount",-max),delta=target-balance(id);
+ if(a.opening===null){const opening=target-sum(ledger(id),t=>t.amount);if(!isInt(opening))throw Error("Balance is too large.");return save({...data,accounts:data.accounts.map(x=>x.id===id?{...x,opening}:x)},"Balance saved")}
+ if(delta===0)return true;if(!isInt(delta))throw Error("Adjustment is too large.");
+ return save({...data,tx:[...data.tx,{id:uuid(),account:id,to:null,date:today(),label:"Balance correction",amount:delta,bill:null,type:"adjustment"}]},"Balance corrected");
+})}
+function txForm(kind,billId="",fromHint="",toHint=""){
+ const bill=data.bills.find(b=>b.id===billId), due=bill?billDue(bill):null, transferring=kind==="transfer";
+ if(!data.accounts.length)return accountForm(()=>txForm(kind,billId,fromHint,toHint));
+ if(transferring&&data.accounts.length<2)return accountForm(()=>txForm(kind,billId,fromHint,toHint));
+ const fallback=[focusAccount,data.flex,data.accounts.find(a=>a.type==="Checking")?.id,...data.accounts.map(a=>a.id)].find(id=>ac(id)&&id!==toHint);
+ const from=ac(fromHint)&&fromHint!==toHint?fromHint:fallback, other=ac(toHint)&&toHint!==from?toHint:data.accounts.find(a=>a.id!==from)?.id;
+ form(bill?"Record bill payment":transferring?(toHint?"Add to Savings":fromHint&&ac(fromHint)?.type==="Savings"?"Move Out":"Record transfer"):"Record spending",(transferring?"":bill?'<p class="note">'+esc(bill.name)+'</p>':input("label","What was it for?"))+acct("from",transferring?"From":"Account",from)+(transferring?acct("to","To",other):"")+amountIn("Amount ($)",{value:bill?bill.amount/100:""})+dateIn("Date"),transferring?"Record transfer":bill?"Mark bill paid":"Record spending",f=>{
+  if(bill&&(!due||billPaid(bill,due)||billDue(bill)!==due))throw Error("This bill already has a payment.");
+  const d=checked(f),amount=moneyVal(f,"amount"),account=accountVal(f,"from"),to=transferring?accountVal(f,"to"):null;
+  if(to===account)throw Error("Choose two different accounts.");
+  return save({...data,tx:[...data.tx,{id:uuid(),account,to,date:d,label:bill?bill.name:to?"Transfer":textVal(f,"label"),amount:to?amount:-amount,bill:bill?.id??null,type:bill?"bill":to?"transfer":"spending",...(due?{occ:due}:{})}]},"Saved");
+ })
+}
+function billPicker(){
+ open("Add bill",'<div class="bill-presets">'+billPresets.map((n,i)=>button(esc(n)+' <span aria-hidden="true">›</span>',"bill-preset","preset-row",String(i))).join("")+'</div>'+button("+ Custom bill","bill-custom","primary bill-custom"));
+}
+function billForm(id,preset=""){
+ const b=data.bills.find(b=>b.id===id);
+ const dateLabel=b?.repeat==="monthly"?"First due date":"Due date";
+ form(b?"Edit bill":"Add a bill",input("name","Bill name",{value:b?.name??preset})+amountIn("Amount ($)",{value:b?b.amount/100:""})+dateIn(dateLabel,b?.date??today())+select("repeat","Repeat",[["once","One-time"],["monthly","Monthly"]],b?.repeat??"once"),"Save bill",f=>{
+  const name=textVal(f,"name"),amount=moneyVal(f,"amount"),d=f.get("date"),repeat=f.get("repeat");if(!okDate(d))throw Error("Enter a due date.");
+  if(!["once","monthly"].includes(repeat))throw Error("Choose a repeat option.");
+  const bill={id:b?.id??uuid(),name,amount,date:d,repeat};
+  const tx=b?data.tx.map(t=>t.bill===b.id&&!t.occ?{...t,occ:b.date}:t):data.tx;
+  return save({...data,tx,bills:b?data.bills.map(x=>x.id===id?bill:x):[...data.bills,bill]},"Bill saved");
+ })
+}
+function billDetails(id){
+ const b=data.bills.find(x=>x.id===id);if(!b)return;
+ const due=billDue(b),paid=!due||billPaid(b,due);
+ open(esc(b.name),'<p class="note">'+m(b.amount)+(due?' · '+display(due):'')+(b.repeat==="monthly"?' · Monthly':'')+(paid?" · Paid":"")+'</p>'+(!paid?button("Record payment","billpay","primary",id):"")+'<div class="actions">'+button("Edit bill","editbill","secondary",id)+button("Remove bill","deletebill","secondary danger",id)+'</div>');
+}
+function allocationFields(from){
+ const to=opts(from), count=Math.min(5,to.length), list=Array.from({length:count},(_,i)=>'<div class="cols planinput">'+select("to"+i,i?"Account":"To account",[["","Choose…"],...to],"")+input("part"+i,"Amount ($)",{type:"number",min:".01",optional:true})+'</div>');
+ return list[0]??"";
+}
+function addLine(from,i){
+ return '<div class="cols planinput">'+select("to"+i,"To account",[["","Choose…"],...opts(from)],"")+input("part"+i,"Amount ($)",{type:"number",min:".01",optional:true})+'</div>';
+}
+const isFlexSource=source=>/^(amazon\s+)?flex$/i.test(source.trim());
+function flexDepositOptions(source){
+ if(!isFlexSource(source))return [];
+ return data.accounts.filter(a=>unplanned(a.id)>0).sort((a,b)=>Number(b.id===data.flex)-Number(a.id===data.flex))
+  .map(a=>["logged:"+a.id,"Already logged in "+a.name+" ("+m(unplanned(a.id))+")"]);
+}
+function saveFlexDistribution(from,amount,parts){
+ if(amount>unplanned(from))throw Error("Only "+m(unplanned(from))+" of logged Flex pay is available here.");
+ if(!parts.length)throw Error("Choose an account to transfer to.");
+ const date=today();
+ return save({...data,plans:[...data.plans,{id:uuid(),kind:"flex",from,source:"Amazon Flex",amount,date,parts:parts.map(a=>({...a,moved:date})),recordedOnSave:true}]},"Split recorded");
+}
+function incomeForm(fromHint="",draft=null,split={mode:"equal",selected:new Set(),percent:new Map()}){
+ if(!data.accounts.length)return accountForm(()=>incomeForm(fromHint));
+ const from=ac(draft?.from)?.id??ac(fromHint)?.id??ac(data.flex)?.id??data.accounts[0].id;
+ const initial=draft?.delivery??"one";
+ form("Add income",input("source","Income source",{value:draft?.source,placeholder:"e.g. Paycheck"})+
+  '<label>Amount ($)<span class="income-money"><span aria-hidden="true">$</span><input name="amount" aria-label="Amount ($)" type="number" inputmode="decimal" min=".01" max="100000000" step=".01" placeholder="0.00" value="'+(draft?(draft.amount/100).toFixed(2):"")+'" required></span></label>'+dateIn("Date received",draft?.date??today())+
+  '<div class="income-choice"><span id="income-goes">Where should it go?</span><div class="segments income-delivery" role="group" aria-labelledby="income-goes"><button type="button" data-delivery="one" aria-pressed="true">One account</button><button type="button" data-delivery="split" aria-pressed="false"'+(data.accounts.length<2?' disabled title="Add another account to split income"':'')+'>Split across accounts</button></div></div>'+
+  '<div id="income-account">'+acct("from","Deposit into",from)+'</div><div id="income-origin" hidden></div>',"Save Income",f=>{
+  const source=textVal(f,"source"),amount=moneyVal(f,"amount"),date=checked(f);
+  if(delivery==="split"){
+   incomeDistribution({source,amount,date,delivery,from:editor.elements.from.value},split,fromHint);
+   return false;
+  }
+  const to=accountVal(f,"from"), origin=f.get("flexEntry")??"new", logged=origin.startsWith("logged:")?origin.slice(7):null;
+  if(logged){
+   if(to===logged){if(amount>unplanned(logged))throw Error("Only "+m(unplanned(logged))+" of logged Flex pay is available here.");flash("That Flex pay is already in "+label(to)+".");return true;}
+   return saveFlexDistribution(logged,amount,[{to,amount}]);
+  }
+  return save({...data,plans:[...data.plans,{id:uuid(),kind:"income",source,amount,date,from:to,parts:[]}]},"Income saved");
+ });
+ const editor=$("editor"), origin=$("income-origin");let delivery=initial, wasFlex=null;
+ function update(reset=false){
+  const source=editor.elements.source.value, options=flexDepositOptions(source), flex=isFlexSource(source), isOne=delivery==="one";
+  if(reset||flex!==wasFlex){
+   const chosen=editor.elements.flexEntry?.value??split.flexEntry??options[0]?.[0];
+   origin.innerHTML=options.length?select("flexEntry","Flex pay",[...options,["new","Record a new deposit"]],chosen):flex?'<p class="note">Only record a new deposit if you haven’t logged the block.</p>':"";
+   if(editor.elements.flexEntry)editor.elements.flexEntry.onchange=()=>{split.flexEntry=editor.elements.flexEntry.value;err("")};
+   wasFlex=flex;
+  }
+  origin.hidden=!isOne||!flex;
+  if(editor.elements.flexEntry)editor.elements.flexEntry.disabled=origin.hidden;
+  $("income-account").hidden=!isOne;editor.elements.from.disabled=!isOne;
+  editor.querySelector('[type="submit"]').textContent=isOne?"Save Income":"Next";
+  for(const btn of editor.querySelectorAll("[data-delivery]"))btn.setAttribute("aria-pressed",String(delivery===btn.dataset.delivery));
+ }
+ for(const btn of editor.querySelectorAll("[data-delivery]"))btn.onclick=()=>{delivery=btn.dataset.delivery;err("");update()};
+ editor.elements.source.oninput=()=>update();
+ update(true);
+ if(draft)editor.elements.source.focus({preventScroll:true});
+}
+function incomeParts(draft,split){
+ if(split.mode==="none")return [];
+ const selected=opts(draft.from).filter(([id])=>split.selected.has(id));
+ if(!selected.length)throw Error("Select at least one destination.");
+ if(split.mode==="equal"){
+  const share=Math.floor(draft.amount/selected.length), extra=draft.amount%selected.length;
+  return selected.map(([to],i)=>({to,amount:share+(i<extra?1:0)}));
+ }
+ const weighted=selected.map(([to])=>{
+  const raw=split.percent.get(to)??"";
+  if(!/^\d+(?:\.\d{0,2})?$|^\.\d{1,2}$/.test(raw)||Number(raw)<=0||Number(raw)>100)throw Error("Enter a percentage for each selected account.");
+  const weight=Math.round(Number(raw)*100);
+  return {to,weight,amount:Math.floor(draft.amount*weight/10000),remainder:(draft.amount*weight)%10000};
+ });
+ const weight=sum(weighted,a=>a.weight);
+ if(weight>10000)throw Error("Percentages can’t total more than 100%.");
+ const extra=Math.round(draft.amount*weight/10000)-sum(weighted,a=>a.amount);
+ weighted.slice().sort((a,b)=>b.remainder-a.remainder).slice(0,extra).forEach(a=>a.amount++);
+ return weighted.map(({to,amount})=>({to,amount}));
+}
+function incomeDistribution(draft,split,fromHint){
+ const destinations=opts(), optionsFlex=flexDepositOptions(draft.source);
+ const initial=optionsFlex.some(([id])=>id===split.flexEntry)||split.flexEntry==="new"?split.flexEntry:(optionsFlex[0]?.[0]??"new");
+ const origin=optionsFlex.length?select("flexEntry","Flex pay",[...optionsFlex,["new","Record a new deposit"]],initial):isFlexSource(draft.source)?'<p class="note">Only record a new deposit if you haven’t logged the block.</p>':"";
+ const tabs=[["equal","Equal split"],["custom","Custom %"]];
+ const options=destinations.map(([id,name])=>'<div class="income-destination"><label><input type="checkbox" data-destination="'+esc(id)+'"'+(split.selected.has(id)?" checked":"")+'><span>'+esc(name)+'</span></label>'+
+  '<label class="income-percent" hidden><span class="sr-only">Percent for '+esc(name)+'</span><input type="number" inputmode="decimal" min=".01" max="100" step=".01" data-percent="'+esc(id)+'" value="'+esc(split.percent.get(id)??"")+'"><span aria-hidden="true">%</span></label>'+
+  '<output aria-label="Amount for '+esc(name)+'"></output></div>').join("");
+ form("Distribution",'<div class="income-head"><button type="button" id="income-back" class="screen-btn">‹ Back</button><p class="income-step">Step 2 of 2</p></div><div class="income-summary"><b>'+m(draft.amount)+'</b><span>'+esc(draft.source)+'</span></div>'+
+  origin+'<div class="income-modes income-two segments" role="group" aria-label="Distribution method">'+tabs.map(([id,title])=>'<button type="button" data-method="'+id+'" aria-pressed="'+(split.mode===id)+'">'+title+'</button>').join("")+'</div>'+
+  '<fieldset class="income-destinations"><legend>Accounts to include</legend>'+options+'</fieldset><p id="income-keep" class="income-keep" aria-live="polite"></p>',"Save Income",()=>{
+   const from=sourceAccount(), parts=incomeParts({...draft,from},split).filter(a=>a.amount>0);
+   if(from)return saveFlexDistribution(from,draft.amount,parts);
+   if(parts.length<2)throw Error("Split the payment between at least two accounts, or go back and choose One account.");
+   if(sum(parts,a=>a.amount)!==draft.amount)throw Error("The split must add up to "+m(draft.amount)+".");
+   const [first,...rest]=parts;
+   return save({...data,plans:[...data.plans,{id:uuid(),kind:"income",source:draft.source,amount:draft.amount,date:draft.date,from:first.to,parts:rest.map(a=>({...a,moved:draft.date})),direct:true}]},"Income saved");
+ });
+ const editor=$("editor"), rows=[...editor.querySelectorAll(".income-destination")], choice=editor.elements.flexEntry;
+ const sourceAccount=()=>choice?.value.startsWith("logged:")?choice.value.slice(7):"";
+ if(choice)choice.onchange=()=>{split.flexEntry=choice.value;update()};
+ function refresh(){
+  const from=sourceAccount();
+  editor.querySelector('[type="submit"]').textContent=from?"Save split":"Save Income";
+  for(const b of editor.querySelectorAll("[data-method]"))b.setAttribute("aria-pressed",String(b.dataset.method===split.mode));
+  let parts=null;try{parts=incomeParts({...draft,from},split)}catch{}
+  for(const row of rows){
+   const box=row.querySelector("[data-destination]"), id=box.dataset.destination, percent=row.querySelector("[data-percent]");
+   row.hidden=id===from;box.disabled=row.hidden;
+   percent.parentElement.hidden=row.hidden||split.mode!=="custom"||!box.checked;percent.disabled=percent.parentElement.hidden;
+   row.querySelector("output").textContent=box.checked&&parts?m(parts.find(a=>a.to===id)?.amount??0):"";
+  }
+  const assigned=parts?sum(parts,a=>a.amount):0;
+  $("income-keep").textContent=parts?(from?(assigned<draft.amount?label(from)+": "+m(draft.amount-assigned):""):"Split total: "+m(assigned)+" of "+m(draft.amount)):"";
+ }
+ function update(){err("");refresh()}
+ for(const b of editor.querySelectorAll("[data-method]"))b.onclick=()=>{split.mode=b.dataset.method;update()};
+ for(const box of editor.querySelectorAll("[data-destination]"))box.onchange=()=>{if(box.checked){split.selected.add(box.dataset.destination)}else{split.selected.delete(box.dataset.destination)}update()};
+ for(const field of editor.querySelectorAll("[data-percent]"))field.oninput=()=>{split.percent.set(field.dataset.percent,field.value);update()};
+ $("income-back").onclick=()=>incomeForm(fromHint,draft,split);
+ sheet.scrollTop=0;$("sheet-title").tabIndex=-1;$("sheet-title").focus({preventScroll:true});refresh();
+}
+function planForm(kind,fromHint=""){
+ if(kind==="flex"&&data.accounts.length===1&&unplanned(data.accounts[0].id)>0)return accountForm(()=>planForm(kind,fromHint));
+ const flex=kind==="flex";if(!flex&&!data.accounts.length)return accountForm(()=>planForm(kind,fromHint));const eligible=flex?data.accounts.filter(a=>unplanned(a.id)>0):data.accounts;
+ if(!eligible.length)return flash("No Flex blocks are ready to split.");
+ const from=(eligible.find(a=>a.id===fromHint)??eligible.find(a=>a.id===data.flex)??eligible[0]).id;
+ form(flex?"Split Flex pay":"Add income",(flex?"":input("source","Income source",{placeholder:"e.g. Paycheck"}))+select("from",flex?"Flex account":"Deposited into",eligible.map(a=>[a.id,a.name]),from)+amountIn("Amount ($)",{value:flex?unplanned(from)/100:""})+(flex?'<p class="note" id="available"></p>':dateIn("Date received"))+'<h2 class="alloc-title">Distribution</h2><div id="alloc"></div><button id="more" type="button" class="screen-btn">+ Another account</button><p class="note" id="keep"></p>',flex?"Save split":"Save income",f=>{
+  const from=accountVal(f,"from"),amount=moneyVal(f,"amount"),date=flex?today():checked(f),source=flex?"Amazon Flex":textVal(f,"source"), parts=[];
+  if(!flex&&/^(amazon\s+)?flex$/i.test(source))throw Error("Flex pay is added when you log a block. Use Split Flex pay.");if(flex&&amount>unplanned(from))throw Error("The split can’t exceed "+m(unplanned(from))+" for "+label(from)+".");
+  for(let i=0;i<5;i++){const to=f.get("to"+i),raw=f.get("part"+i);if(!to&&!raw)continue;if(!to||!ac(to)||to===from||parts.some(x=>x.to===to))throw Error("Choose a different destination for each amount.");parts.push({to,amount:moneyVal(f,"part"+i),moved:flex?date:null})}
+  if(sum(parts,a=>a.amount)>amount)throw Error("Distribution can’t exceed this amount.");
+  if(flex&&!parts.length)throw Error("Add at least one destination.");
+  return save({...data,plans:[...data.plans,{id:uuid(),kind,from,source,amount,date,parts,...(flex?{recordedOnSave:true}:{})}]},flex?"Split recorded":"Income recorded");
+ });
+ const frm=$("editor"), source=frm.elements.from, alloc=$("alloc"), more=$("more");
+ let count=0;
+ function refresh(){
+  if(flex)$("available").textContent="Flex pay in "+label(source.value)+": "+m(unplanned(source.value));
+  const amount=cash(frm.elements.amount.value), parts=Array.from({length:count},(_,i)=>cash(frm.elements["part"+i].value));
+  const keep=amount-parts.reduce((s,n)=>s+(n||0),0);
+  $("keep").textContent=keep>0?label(source.value)+": "+m(keep):keep<0?"The split exceeds the amount entered.":"";
+  more.hidden=count>=Math.min(5,opts(source.value).length);
+ }
+ function reset(){alloc.innerHTML=allocationFields(source.value);count=opts(source.value).length?1:0;refresh()}
+ more.onclick=()=>{if(count<5&&count<opts(source.value).length){alloc.insertAdjacentHTML("beforeend",addLine(source.value,count++));refresh()}};
+ source.onchange=()=>{if(flex)frm.elements.amount.value=unplanned(source.value)/100;reset()};
+ frm.addEventListener("input",refresh);reset();
+}
+function splitTag(id){const [pid,index]=id.split(":");return [pid,Number(index)]}
+function togglePlan(id,old=false){
+ const [pid,index]=splitTag(id),k=old?"legacy":"plans";
+ const p=data[k].find(x=>x.id===pid);if(!p?.parts[index]||(!old&&(p.recordedOnSave||p.direct)))return;
+ save({...data,[k]:data[k].map(x=>x.id!==pid?x:{...x,parts:x.parts.map((part,i)=>i!==index?part:old?{...part,done:!part.done}:{...part,moved:part.moved?null:today()})})},"Transfer updated");
+}
+function previewBackupImport(incoming){
+ const snapshot=data, merged=mergeEarnmapBackup(snapshot,incoming);
+ const amount=new TextEncoder().encode(JSON.stringify(merged.state)).length;
+ if(amount>3*1024*1024-512)throw Error("This import is too large for cloud saves.");
+ const labels={accounts:"Accounts",routes:"Flex blocks",plans:"Income and distributions",tx:"Transactions",bills:"Bills",legacy:"Earlier payouts"};
+ const additions=Object.entries(merged.added).filter(([,n])=>n>0);
+ const settingsChanged=merged.state.profile!==snapshot.profile||merged.state.flex!==snapshot.flex||merged.state.preset!==snapshot.preset;
+ if(!additions.length&&!settingsChanged){open("Nothing new to import",'<p class="note">There are no new entries to add. Your account hasn’t changed.</p>');return;}
+ const balanceChange=merged.added.accounts||merged.added.plans||merged.added.tx||merged.state.routes.slice(snapshot.routes.length).some(r=>r.account);
+ const rows=additions.map(([k,n])=>'<li><span>'+labels[k]+'</span><b>'+n+'</b></li>').join("");
+ const text=balanceChange?"Existing entries stay in place. New transactions can change your balances.":merged.added.routes?"Flex pay is included in income totals. Account balances stay the same.":"Existing entries and balances stay in place.";
+ open("Review import",'<p class="note">'+esc(text)+'</p><ul class="backup-preview">'+rows+(settingsChanged?'<li><span>Missing profile or settings</span><b>Added</b></li>':"")+'</ul>'+(merged.skipped?'<p class="backup-skipped">'+merged.skipped+' existing or conflicting '+(merged.skipped===1?"item":"items")+' skipped.</p>':"")+'<button type="button" id="confirm-import" class="primary">Import data</button>');
+ $("confirm-import").onclick=()=>{
+  if(data!==snapshot){try{previewBackupImport(incoming)}catch(e){flash(e.message)}return;}
+  if(save(merged.state,"Import saved"))sheet.close();
+ };
+}
+function settings(fromWallet=false){
+ open("Settings",(fromWallet?button("‹ Wallet","wallet","screen-btn wallet-back"):"")+
+  '<div class="stack settings-list"><button type="button" data-act="cloud-account">Earnmap account</button><button type="button" id="flexpref">Flex deposit account</button><button type="button" id="import">Import backup</button><button type="button" id="export">Export backup</button></div>'+
+  '<button type="button" class="secondary settings-signout" data-act="cloud-signout">Sign out</button><input type="file" id="selectfile" hidden accept=".json,application/json">');
+ if(fromWallet){body.querySelector(".wallet-back").focus({preventScroll:true});sheet.scrollTop=0;}
+ $("flexpref").onclick=()=>flexForm();
+ $("export").onclick=()=>saveBackup(data);
+ const picker=$("selectfile");
+ $("import").onclick=()=>picker.click();
+ picker.onchange=async()=>{
+  const f=picker.files[0];picker.value="";if(!f)return;
+  if(f.size>12*1024*1024){flash("This backup is too large.");return;}
+  let candidate;
+  try{const raw=JSON.parse(await f.text());candidate=raw?.version===2?raw:migrate(raw);if(!valid(candidate))throw Error();}
+  catch{flash("This file isn’t a valid Earnmap backup.");return;}
+  if(!picker.isConnected)return;
+  try{previewBackupImport(dropUnusedPresets(candidate))}catch(e){flash(e.message);}
+ };
+}
+function act(a,id=""){
+ if(document.body.dataset.auth!=="unlocked")return;
+ if(a.startsWith("cloud-")&&typeof cloudAction==="function"){cloudAction(a);return;}
+ if(Object.hasOwn(titles,a)){if(sheet.open)sheet.close();go(a);return}
+ if(a==="profile-edit"){editProfile();return}
+ if(a==="wallet"){openWallet();return}
+ if(a==="wallet-settings"){settings(true);return}
+ if(a==="wallet-privacy"){walletPrivate=!walletPrivate;walletRefresh();return}
+ if(a==="wallet-account"){
+  if(!ac(id))return;walletExpanded=walletExpanded===id?"":id;walletRefresh();
+  document.querySelector('[data-act="wallet-account"][data-id="'+id+'"]')?.focus({preventScroll:true});return;
+ }
+ if(a==="home-breakdown-view"){selectHomeBreakdown(id);return}
+ if(a==="home-breakdown-detail"){homeBreakdownDetails(id);return}
+ if(a==="home-day"){selectHomeDay(id);return}
+ if(a==="home-day-detail"){homeDayDetails(id);return}
+ if(a.startsWith("report-")){reportAction(a,id);return}
+ if(a==="open-month"){monthBack=page;page="budget";monthOpen=true;monthOffset=0;render();window.scrollTo(0,0);return}
+ if(a==="close-month"){go(monthBack);return}
+ if(a==="month-older"||a==="month-newer"){changeMonth(a==="month-older"?-1:1,a);return}
+ if(a==="month-detail"){monthDetails(id);return}
+ if(a==="account"){accountReturn={page,y:window.scrollY};go("accounts",id);return}
+ if(a==="account-back"){go(accountReturn.page);window.scrollTo(0,accountReturn.y);return}
+ if(a==="settings"){settings();return}
+ if(a==="route")routeForm(id);
+ else if(a==="route-mode"){routeMode=id;render();view.querySelector('[data-act="route-mode"]')?.focus({preventScroll:true})}
+ else if(a==="period"){period=id;offset=0;render();view.querySelector('[data-act="period"][data-id="'+id+'"]')?.focus({preventScroll:true})}
+ else if(a==="older"){offset--;render()}
+ else if(a==="newer"&&offset<0){offset++;render()}
+ else if(a==="newaccount")accountForm();
+ else if(a==="rename-account")renameAccount(id);
+ else if(a==="balance")balanceForm(id);
+ else if(a==="transfer")txForm("transfer","",id);
+ else if(a==="transfer-in")txForm("transfer","","",id);
+ else if(a==="spend")txForm("spend","",id);
+ else if(a==="income")incomeForm(id);
+ else if(a==="balance-jump")jumpBalance(Number(id));
+ else if(a==="planflex")planForm("flex");
+ else if(a==="bill")billDetails(id);
+ else if(a==="newbill")billPicker();
+ else if(a==="editbill")billForm(id);
+ else if(a==="bill-custom")billForm("");
+ else if(a==="bill-preset"){const name=billPresets[Number(id)];if(name)billForm("",name);}
+ else if(a==="billpay")txForm("spend",id);
+ else if(a==="deletebill")approve("Remove bill?","Recorded payments stay in account activity.","Remove bill",()=>save({...data,bills:data.bills.filter(b=>b.id!==id)},"Bill removed"));
+ else if(a==="move"||a==="move-old")togglePlan(id,a==="move-old");
+ else if(a==="plan"){if(sheet.open)sheet.close();go("budget")}
+ else if(a==="flexaccount"){
+  if(data.flex===id){flash("This account already receives new Flex blocks.");return}
+  save({...data,flex:id},"New Flex blocks go to "+label(id));
+ }
+ else if(a==="delete-route")approve("Delete this block?","The pay is also removed from its account.","Delete block",()=>{
+  const r=data.routes.find(r=>r.id===id),next={...data,routes:data.routes.filter(r=>r.id!==id)};
+  if(r?.account&&unplanned(r.account,next)<0)throw Error("Remove the related Flex split first.");return save(next,"Block removed");
+ });
+ else if(a==="remove-plan"){
+  const p=data.plans.find(p=>p.id===id);if(!p)return;if(!p.recordedOnSave&&!p.direct&&p.parts.some(x=>x.moved)){flash("Undo moved amounts before removing this entry.");return}
+  approve("Remove this entry?",p.direct?"This removes the income from every account in the split.":p.kind==="income"?"The income will be removed from its account.":p.recordedOnSave?"This reverses the split in Routebook. The original Flex pay stays recorded.":"The Flex pay stays in its account.","Remove entry",()=>save({...data,plans:data.plans.filter(p=>p.id!==id)},"Entry removed"));
+ }
+ else if(a==="tx"){
+  const t=data.tx.find(t=>t.id===id);if(!t)return;
+  approve("Remove activity?",esc(t.label)+" · "+display(t.date)+" · "+m(Math.abs(t.amount))+". The balance will update.","Remove activity",()=>save({...data,tx:data.tx.filter(t=>t.id!==id)},"Activity removed"));
+ }
+}
+for(const k of Object.keys(titles)){const b=$(k);if(b)b.onclick=()=>{if(document.body.dataset.auth==="unlocked")go(k)}}
+sheet.addEventListener("close",()=>{if(reloadPending){location.reload();return}if(dialogFocus?.isConnected)dialogFocus.focus({preventScroll:true});dialogFocus=null;});
+view.addEventListener("toggle",e=>{
+ const group=e.target;if(page!=="routes"||routeMode!=="history"||!group.isConnected||!group.matches("details[data-route-day]"))return;
+ const d=group.dataset.routeDay;if(group.open)routeHistoryOpen.add(d);else routeHistoryOpen.delete(d);
+},true);
+for(const element of [view,body])element.onclick=e=>{const b=e.target.closest("[data-act]");if(b)act(b.dataset.act,b.dataset.id)};
+render();
+window.addEventListener("focus",refreshGreeting);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshGreeting()});
+setInterval(refreshGreeting,60000);
+if("serviceWorker" in navigator){
+  const hadController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!hadController)return;if(sheet.open)reloadPending=true;else location.reload();},{once:true});
+  navigator.serviceWorker.register("/sw.js").catch(()=>{});
+}

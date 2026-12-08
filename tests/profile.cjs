@@ -1,0 +1,42 @@
+const {chromium,devices}=require("playwright");
+const C=require("/tmp/routebook-render/node_modules/@sparticuz/chromium/build/index.js").default;
+const a=require("node:assert/strict");
+(async()=>{
+ const b=await chromium.launch({executablePath:await C.executablePath(),args:[...C.args.filter(x=>x!=="--disable-web-security"),"--no-sandbox"]});
+ const open=async()=>{
+  const ctx=await b.newContext({...devices["iPhone 13"],defaultBrowserType:"chromium",timezoneId:"America/New_York"});
+  const p=await ctx.newPage();p.setDefaultTimeout(6000);await p.clock.setFixedTime(new Date("2026-12-08T14:00:00Z"));await p.goto("http://localhost:8761/");
+  const d=p.getByRole("dialog");const click=(name)=>d.getByRole("button",{name,exact:true}).click();
+  const wallet=()=>p.getByRole("button",{name:"Open wallet",exact:true}).click();
+  return {p,d,click,wallet};
+ };
+ const x=await open();const errors=[];x.p.on("pageerror",e=>errors.push(e.message));
+ await x.p.getByText("Good morning",{exact:true}).waitFor();
+ a.ok(await x.p.locator(".wallet-avatar").evaluate(e=>e.getBoundingClientRect().width>=50));
+ await x.wallet();await x.click("Edit profile");
+ await x.d.getByLabel("Display name").fill("Vic Test");
+ await x.d.locator("#profile-photo-file").setInputFiles("earnmap-512.png");
+ await x.d.locator('#profile-photo-preview img').waitFor();
+ await x.click("Save profile");await x.d.waitFor({state:"hidden"});
+ await x.p.getByText("Good morning, Vic Test",{exact:true}).waitFor();await x.p.locator(".wallet-avatar img").waitFor();
+ const saved=await x.p.evaluate(()=>JSON.parse(localStorage.getItem("routebook.v2")).profile);
+ a.equal(saved.name,"Vic Test");a.match(saved.photo,/^data:image\/jpeg;base64,/);a.ok(saved.photo.length<70000);
+ await x.p.clock.setFixedTime(new Date("2026-12-09T02:00:00Z"));
+ await x.p.evaluate(()=>dispatchEvent(new Event("focus")));await x.p.getByText("Welcome back, Vic Test",{exact:true}).waitFor();
+ await x.p.reload();await x.p.locator(".wallet-avatar img").waitFor();
+ const username="profiletest"+Date.now(),password="Example-pass-029!";
+ await x.wallet();await x.d.getByRole("button",{name:/Earnmap account/}).click();await x.click("Create account");
+ await x.d.getByLabel("Username").fill(username);await x.d.getByLabel("Password").fill(password);await x.click("Create account");
+ await x.d.getByRole("heading",{name:"Save your recovery key"}).waitFor();await x.click("Done");
+ await x.click("Move this device’s entries");await x.click("Move and back up");
+ await x.d.getByText("Saved to your account",{exact:true}).waitFor();await x.click("Close");
+ const y=await open();await y.wallet();await y.d.getByRole("button",{name:/Earnmap account/}).click();await y.click("Sign in");
+ await y.d.getByLabel("Username").fill(username);await y.d.getByLabel("Password").fill(password);await y.click("Sign in");
+ await y.d.getByText("Saved to your account",{exact:true}).waitFor();await y.click("Close");
+ await y.p.getByText("Good morning, Vic Test",{exact:true}).waitFor();
+ a.equal(await y.p.locator(".wallet-avatar img").getAttribute("src"),saved.photo);
+ await y.wallet();await y.click("Edit profile");await y.click("Remove photo");await y.click("Save profile");await y.d.waitFor({state:"hidden"});
+ a.equal(await y.p.locator(".wallet-avatar img").count(),0);
+ await y.wallet();await y.d.getByRole("button",{name:new RegExp(username)}).click();await y.d.getByText("Saved to your account",{exact:true}).waitFor();
+ a.deepEqual(errors,[]);await b.close();console.log("Passed greeting rotation, slightly larger avatar, photo resize, guest persistence, cloud migration and restoration, and photo removal.");
+})().catch(e=>{console.error(e);process.exit(1)})
