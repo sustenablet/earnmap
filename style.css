@@ -355,22 +355,26 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
   --action-icon: #f9e1e1;
 }
 
-.net-worth {
-  display: grid;
-  gap: 5px;
-  margin-block: 14px;
-  padding: 17px 19px;
-  border: 1px solid #dce4d6;
-  border-radius: 18px;
-  background: #f0f4ed;
-  color: #24331f;
+.net-worth-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 0;
+  font-size: 13px;
+  font-weight: 700;
 }
-.net-worth h2 { margin: 0; font-size: 15px; }
-.net-worth strong {
-  font-size: clamp(26px, 8vw, 34px);
-  line-height: 1.12;
-  letter-spacing: -.04em;
-  font-variant-numeric: tabular-nums;
+.net-worth-row:first-child { border-bottom: 1px solid var(--line); }
+.net-worth-row:last-child { border-top: 1px solid var(--line); }
+.net-worth-row strong {
+  text-align: end;
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
-.net-worth small { color: #52604c; }
+.net-worth-row small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-weight: 500;
+}
