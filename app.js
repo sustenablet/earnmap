@@ -342,17 +342,38 @@ function routeWeekCompare(weekly,d){
  return '<div class="route-week-compare"><div class="route-week-compare-head"><h3>Vs. last week</h3><span>Through '+weekday+'</span></div><dl>'+metric("Last week’s pay",m(payWas),signed(payDelta))+metric("Last week’s hours",hours(hoursWas),hoursDelta)+'</dl></div>';
 }
 
+function routeWeekChart(start,todayDate,weekly){
+ const days=Array.from({length:7},(_,i)=>{
+  const day=shiftDate(start,i);
+  return {day,pay:sum(weekly.filter(r=>r.date===day),r=>r.pay)};
+ });
+ const peak=Math.max(1,...days.map(x=>x.pay));
+ return '<ul class="route-week-chart" aria-label="Daily pay this week">'+days.map(({day,pay})=>{
+  const name=new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"short"});
+  const amount=m(pay), description=name+": "+(day>todayDate?"upcoming":amount);
+  return '<li'+(day===todayDate?' class="is-today" aria-current="date"':'')+'><span class="route-chart-label">'+description+'</span><div class="route-chart-track" aria-hidden="true"><i style="--fill:'+Math.max(0,pay/peak*100)+'%"></i></div><b aria-hidden="true">'+name+'</b></li>';
+ }).join("")+'</ul>';
+}
 function routes(){
  const history=routeMode==="history", next=history?"recent":"history";
  const title=heading("Routes",button(history?"Overview":"History","route-mode","title-action routes-switch",next));
  if(!history){
-  const d=today(), [start]=dates("week"), daily=inRange(d,d), weekly=inRange(start,d);
-  return title+'<section class="routes-today" aria-label="Today"><div class="routes-today-top"><h2>Today</h2><time datetime="'+d+'">'+new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})+'</time></div><div class="routes-pay">'+m(sum(daily,r=>r.pay))+'</div><div class="routes-today-hours">'+hours(sum(daily,r=>r.minutes))+' worked</div>'+button("+ Log a block","route","primary routes-log")+'</section>'+
-  '<section class="routes-week" aria-label="This week">'+section("This week")+'<dl class="routes-metrics"><div><dt>Pay</dt><dd>'+m(sum(weekly,r=>r.pay))+'</dd></div><div><dt>Hours</dt><dd>'+hours(sum(weekly,r=>r.minutes))+'</dd></div><div><dt>Blocks</dt><dd>'+weekly.length+'</dd></div></dl>'+routeWeekCompare(weekly,d)+'</section>';
+  const d=today(), [start,end]=dates("week"), daily=inRange(d,d), weekly=inRange(start,d);
+  const dayLabel=new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
+  const entries=daily.slice().reverse().map((r,i)=>item("Route #"+(i+1),hours(r.minutes),m(r.pay),"route",r.id,"↗")).join("");
+  return title+
+   '<section class="routes-today" aria-label="Today"><div class="routes-today-top"><h2>Today’s earnings</h2><time datetime="'+d+'">'+dayLabel+'</time></div>'+
+   '<div class="routes-pay">'+m(sum(daily,r=>r.pay))+'</div><div class="routes-today-hours">'+hours(sum(daily,r=>r.minutes))+' worked · '+daily.length+' '+(daily.length===1?"block":"blocks")+'</div>'+
+   button("+ Log a block","route","primary routes-log")+'</section>'+
+   '<section class="routes-week" aria-label="This week">'+section("This week",'<small>'+shortDate(start)+' – '+shortDate(end)+'</small>')+
+   '<div class="routes-week-card"><dl class="routes-metrics"><div><dt>Pay</dt><dd>'+m(sum(weekly,r=>r.pay))+'</dd></div><div><dt>Hours</dt><dd>'+hours(sum(weekly,r=>r.minutes))+'</dd></div><div><dt>Blocks</dt><dd>'+weekly.length+'</dd></div></dl>'+
+   routeWeekChart(start,d,weekly)+routeWeekCompare(weekly,d)+'</div></section>'+
+   '<section class="routes-blocks" aria-label="Today’s blocks">'+section("Today’s blocks")+
+   (entries?'<div class="panel">'+entries+'</div>':nothing("No blocks logged today"))+'</section>';
  }
  const [a,b,when]=dates(period,offset),rows=inRange(a,b);
  const controls=segments([["week","Week"],["month","Month"],["all","All time"]],period,"period")+(period==="all"?"":'<div class="period line"><button type="button" class="secondary" data-act="older" aria-label="Previous period">‹</button><small>'+when+'</small><button type="button" '+(offset===0?"disabled ":"")+'class="secondary" data-act="newer" aria-label="Next period">›</button></div>');
- return title+controls+'<section class="routes-history" aria-label="Selected period">'+section("Blocks",'<small>'+rows.length+' · '+hours(sum(rows,r=>r.minutes))+' · '+m(sum(rows,r=>r.pay))+'</small>')+
+ return title+'<div class="routes-history-controls">'+controls+'</div><section class="routes-history" aria-label="Selected period">'+section("Blocks",'<small>'+rows.length+' · '+hours(sum(rows,r=>r.minutes))+' · '+m(sum(rows,r=>r.pay))+'</small>')+
  (rows.length?'<div class="route-day-groups">'+routeDayGroups(rows,a+":"+b)+'</div>':nothing("No blocks logged in this period"))+'</section>';
 }
 function cashFlow(start,end,finish=end){
@@ -518,10 +539,25 @@ function reportAction(a,id){
  const selected=view.querySelector('[data-act="'+a+'"]'+(id?'[data-id="'+id+'"]':""));
  if(a!=="report-view"||selected)selected?.focus({preventScroll:true});
 }
+function budgetOverview(){
+ const z=monthFigures(0), cash=forecast(z);
+ const income=sum(z.incoming,x=>x.amount), spending=sum(z.outgoing,x=>x.amount);
+ const recent=[...z.spending].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
+ return '<section class="budget-overview" aria-label="This month"><div class="budget-overview-top"><h2>This month</h2><span>'+esc(z.name)+'</span></div>'+
+  '<div class="budget-net-label">Net cash flow</div><div class="budget-net">'+signed(z.net)+'</div>'+
+  '<div class="budget-flow">'+button('<span>Money in</span><b>'+m(income)+'</b>',"budget-detail","budget-in","incoming")+
+  button('<span>Money out</span><b>'+m(spending)+'</b>',"budget-detail","budget-out","outgoing")+'</div>'+
+  '<button class="budget-month-link" type="button" data-act="open-month" aria-label="This Month Money in and out">View monthly breakdown <span aria-hidden="true">›</span></button></section>'+
+  '<section class="budget-section" aria-label="Cash after bills">'+section("Cash after bills")+
+  '<div class="budget-cash panel"><div class="budget-cash-summary"><b>'+(cash.left===null?"—":m(cash.left))+'</b><small>'+(cash.left===null?"Set your checking and cash balances":"Checking and cash after unpaid bills")+'</small></div>'+
+  item("Unpaid bills","Through "+shortDate(z.end),m(cash.reserve),"budget-detail","unpaid","◷")+'</div></section>'+
+  '<section class="budget-section" aria-label="Recent expenses">'+section("Recent expenses",recent.length?button("See all","budget-detail","smallaction","spending"):"")+
+  (recent.length?'<div class="panel budget-expense-list">'+recent.map(x=>'<div class="item"><span class="itemcopy"><b>'+esc(x.label)+'</b><small>'+shortDate(x.date)+'</small></span><span class="amount">'+m(x.amount)+'</span></div>').join("")+'</div>':nothing("No expenses recorded this month"))+'</section>';
+}
 function budget(){
  const canSplit=data.accounts.some(a=>unplanned(a.id)>0);
  const plans=data.plans.slice().reverse().sort((a,b)=>b.date.localeCompare(a.date));
- return heading("Budget")+monthShortcut()+'<div class="actions'+(canSplit?"":" budget-one-action")+'">'+button("+ Add income","income")+(canSplit?button("Split Flex pay","planflex"):"")+'</div>'+section("Distributions")+(plans.length?plans.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b class="amount">'+m(p.amount)+'</b></div><small>'+display(p.date)+' · '+(p.direct?"Split deposit":displayName(p.from))+'</small>'+(p.direct?'<div class="line part"><span>'+displayName(p.from)+'<small>'+m(p.amount-sum(p.parts,a=>a.amount))+'</small></span></div>':"")+p.parts.map((a,i)=>'<div class="line part"><span>'+displayName(a.to)+'<small>'+m(a.amount)+(p.direct?"":' · '+(a.moved?"Moved":"Planned"))+'</small></span>'+((p.recordedOnSave||p.direct)?"":button(a.moved?"Undo":"Mark moved","move","",p.id+":"+i))+'</div>').join("")+(!p.direct&&p.parts.length&&p.amount>sum(p.parts,a=>a.amount)?'<small>'+displayName(p.from)+': '+m(p.amount-sum(p.parts,a=>a.amount))+'</small>':"")+button("Remove entry","remove-plan","screen-btn danger",p.id)+'</section>').join(""):nothing("No distributions yet"))+(data.legacy.length?section("Previous payout log")+data.legacy.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b>'+m(p.amount)+'</b></div><small>'+display(p.date)+' · Not included in balances</small>'+p.parts.map((a,i)=>'<div class="line part"><span>'+esc(a.name)+'<small>'+m(a.amount)+'</small></span>'+button(a.done?"Undo":"Mark moved","move-old","",p.id+":"+i)+'</div>').join("")+'</section>').join(""):"")+section("Bills",button("+ Add bill","newbill","smallaction"))+(data.bills.length?'<div class="panel">'+billRows()+'</div>':nothing("No bills scheduled"));
+ return heading("Budget")+'<div class="budget-actions">'+button("+ Add income","income","secondary budget-in")+button("− Add expense","expense","secondary budget-out")+'</div>'+budgetOverview()+'<div class="budget-section">'+section("Bills",button("+ Add bill","newbill","smallaction"))+(data.bills.length?'<div class="panel">'+billRows()+'</div>':nothing("No bills scheduled"))+'</div>'+'<div class="budget-section">'+section("Distributions",canSplit?button("Split Flex pay","planflex","smallaction"):"")+(plans.length?plans.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b class="amount">'+m(p.amount)+'</b></div><small>'+display(p.date)+' · '+(p.direct?"Split deposit":displayName(p.from))+'</small>'+(p.direct?'<div class="line part"><span>'+displayName(p.from)+'<small>'+m(p.amount-sum(p.parts,a=>a.amount))+'</small></span></div>':"")+p.parts.map((a,i)=>'<div class="line part"><span>'+displayName(a.to)+'<small>'+m(a.amount)+(p.direct?"":' · '+(a.moved?"Moved":"Planned"))+'</small></span>'+((p.recordedOnSave||p.direct)?"":button(a.moved?"Undo":"Mark moved","move","",p.id+":"+i))+'</div>').join("")+(!p.direct&&p.parts.length&&p.amount>sum(p.parts,a=>a.amount)?'<small>'+displayName(p.from)+': '+m(p.amount-sum(p.parts,a=>a.amount))+'</small>':"")+button("Remove entry","remove-plan","screen-btn danger",p.id)+'</section>').join(""):nothing("No distributions yet"))+(data.legacy.length?section("Previous payout log")+data.legacy.map(p=>'<section class="entry plan"><div class="line"><b>'+esc(p.source)+'</b><b>'+m(p.amount)+'</b></div><small>'+display(p.date)+' · Not included in balances</small>'+p.parts.map((a,i)=>'<div class="line part"><span>'+esc(a.name)+'<small>'+m(a.amount)+'</small></span>'+button(a.done?"Undo":"Mark moved","move-old","",p.id+":"+i)+'</div>').join("")+'</section>').join(""):"")+'</div>';
 }
 function accountScreen(){
  const a=ac(focusAccount);if(!a)return heading("Accounts",'<div class="accounttools">'+button("+ Add","newaccount","title-action")+'<button type="button" class="round-action" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 12h3m4 0h9M4 17h11m4 0h1"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button></div>')+accountsList()+'<div class="actions">'+button("Transfer","transfer")+button("Record spending","spend")+'</div>';
@@ -831,6 +867,7 @@ function act(a,id=""){
  if(a==="open-month"){monthBack=page;page="budget";monthOpen=true;monthOffset=0;render();window.scrollTo(0,0);return}
  if(a==="close-month"){go(monthBack);return}
  if(a==="month-older"||a==="month-newer"){changeMonth(a==="month-older"?-1:1,a);return}
+ if(a==="budget-detail"){monthOffset=0;monthDetails(id);return}
  if(a==="month-detail"){monthDetails(id);return}
  if(a==="account"){accountReturn={page,y:window.scrollY};go("accounts",id);return}
  if(a==="account-back"){go(accountReturn.page);window.scrollTo(0,accountReturn.y);return}

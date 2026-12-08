@@ -46,19 +46,68 @@ nav{grid-template-columns:repeat(4,1fr)}
 .income-money{position:relative;display:block}.income-money>span{position:absolute;inset-inline-start:13px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--mute);font-size:16px}.income-money input{width:100%;padding-inline-start:30px;font-variant-numeric:tabular-nums;appearance:textfield}.income-money input::-webkit-inner-spin-button,.income-money input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 
 .routes-switch.title-action{padding-inline:16px;font-size:13px;font-weight:670}
-.routes-today{background:var(--panel);padding:18px;border-radius:23px}
-.routes-today-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.routes-today h2{margin:0;font-size:17px}
-.routes-today time,.routes-today-hours,.routes-history .sectionhead small{font-size:13px;color:var(--mute)}
-.routes-pay{margin-top:9px;font-size:clamp(36px,10vw,49px);font-weight:760;letter-spacing:-.065em;line-height:1.12;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.routes-today-hours{margin:4px 0 15px}
-.routes-log{margin:0;width:100%}
-.routes-week{margin-top:19px}
-.routes-metrics{display:grid;grid-template-columns:1.28fr 1fr .7fr;gap:0;background:var(--panel);border-radius:18px;margin:0;padding:13px 0}
-.routes-metrics>div{min-width:0;padding:0 12px}
-.routes-metrics>div+div{border-inline-start:1px solid var(--line)}
-.routes-metrics dt{font-size:12px;color:var(--mute)}
-.routes-metrics dd{font-size:clamp(14px,4.5vw,19px);font-weight:700;letter-spacing:-.02em;margin:4px 0 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.routes-today {
+  background: linear-gradient(140deg, #313b28, #20271c);
+  color: #fff;
+  padding: 21px;
+  border-radius: 24px;
+}
+.routes-today-top, .budget-overview-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.routes-today h2, .budget-overview h2 { margin: 0; font-size: 18px; }
+.routes-today time, .routes-today-hours { font-size: 13px; color: #d9e1d0; }
+.routes-pay, .budget-net {
+  margin-top: 7px;
+  font-size: clamp(32px, 11vw, 47px);
+  font-weight: 760;
+  letter-spacing: -.055em;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.routes-today-hours { margin: 5px 0 18px; }
+.routes-today .routes-log { margin: 0; width: 100%; background: #e8efd9; color: #26311e; }
+.routes-week, .routes-blocks, .budget-section { margin-top: 24px; }
+.routes-week .sectionhead small, .routes-history .sectionhead small { font-size: 12px; color: var(--mute); }
+.routes-week-card, .budget-overview {
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 16px;
+  border-radius: 22px;
+}
+.routes-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, .7fr);
+  gap: 9px;
+  margin: 0;
+}
+.routes-metrics > div + div { border-inline-start: 1px solid var(--line); padding-inline-start: 10px; }
+.routes-metrics dt { font-size: 12px; color: var(--mute); }
+.routes-metrics dd { font-size: clamp(15px, 4.8vw, 21px); font-weight: 730; margin: 4px 0 0; overflow-wrap: anywhere; }
+.route-week-chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+.route-week-chart li { position: relative; text-align: center; font-size: 11px; color: var(--mute); }
+.route-week-chart b { display: block; padding-block: 5px; }
+.route-chart-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.route-chart-track { position: relative; height: 45px; overflow: hidden; border-radius: 6px; background: #f0f1eb; }
+.route-chart-track i { position: absolute; inset: auto 0 0; height: var(--fill); background: #abb596; }
+.route-week-chart .is-today { color: #324624; }
+.route-week-chart .is-today i { background: #5d7544; }
+.routes-history-controls { background: var(--panel); border-radius: 18px; padding: 10px; }
+.routes-history-controls .segments { margin-bottom: 0; }
+.routes-history-controls .period { margin-top: 8px; }
+.routes-blocks .panel, .budget-expense-list { border: 1px solid var(--line); background: #fff; }
 .routes-history .sectionhead small{text-align:right;font-variant-numeric:tabular-nums}
 
 .income-delivery.segments,.income-two.segments{grid-template-columns:repeat(2,minmax(0,1fr));margin:5px 0 0}.income-choice>span{font-size:13px;color:var(--mute)}.income-delivery button:disabled{opacity:.5}.income-destination[hidden],#income-account[hidden],#income-origin[hidden]{display:none}
@@ -175,7 +224,29 @@ dialog:has(#wallet-pane[data-private=true])::backdrop{background:#1c1e1aeb}
 .route-day-entries>.item{min-height:48px}
 
 .pagehead h1{font-size:clamp(32px,8.7vw,39px);letter-spacing:-.063em}
-.budget-one-action{grid-template-columns:1fr}
+.budget-actions, .budget-flow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.budget-actions { margin-bottom: 14px; }
+.budget-in { --flow-ink: #22613e; --flow-bg: #edf6ef; }
+.budget-out { --flow-ink: #9a3535; --flow-bg: #fcf0f0; }
+.budget-actions button, .budget-flow button { color: var(--flow-ink); background: var(--flow-bg); }
+.budget-overview { padding: 18px; }
+.budget-overview-top > span, .budget-net-label, .budget-cash-summary small { font-size: 12px; color: var(--mute); }
+.budget-net-label { margin-top: 15px; }
+.budget-net { margin: 2px 0 15px; }
+.budget-flow button {
+  display: grid;
+  gap: 4px;
+  text-align: start;
+  padding: 11px;
+  border-radius: 12px;
+  font-size: 12px;
+}
+.budget-flow b { font-size: 16px; overflow-wrap: anywhere; }
+.budget-month-link { width: 100%; margin-top: 7px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; text-align: start; }
+.budget-cash { padding: 0 14px; background: #f1f3ed; }
+.budget-cash-summary { display: grid; gap: 3px; padding: 14px 0 11px; border-bottom: 1px solid var(--line); }
+.budget-cash-summary > b { font-size: 25px; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.budget-section .empty, .routes-blocks .empty { padding: 14px; border: 1px dashed #dedfd7; border-radius: 14px; }
 
 .wallet-home-head{gap:11px;min-height:52px}
 .wallet-avatar{width:51px;height:51px;min-height:51px;overflow:hidden}
