@@ -399,3 +399,28 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .route-calendar-grid button { background: #e2ecd9; color: #324624; }
 .route-calendar-grid button small { font-size: 10px; color: inherit; }
 .route-calendar-empty { color: var(--mute); }
+
+.dashboard-carousel { margin-bottom: 14px; }
+.dashboard-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.dashboard-track::-webkit-scrollbar { display: none; }
+.dashboard-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.dashboard-slide .home-chart { height: 100%; margin: 0; }
+.dashboard-carousel .dashboard-dots { margin: 0; padding: 0; justify-content: center; }
+.dashboard-carousel .dashboard-dots button { min-height: 36px; }
+.dashboard-progress-summary, .dashboard-month-net { display: grid; gap: 3px; margin: 10px 0; }
+.dashboard-progress-summary small, .dashboard-month-net small, .dashboard-month-totals dt { color: var(--mute); font-size: 12px; }
+.dashboard-progress-summary strong, .dashboard-month-net strong { font-size: clamp(24px, 7vw, 34px); letter-spacing: -.045em; overflow-wrap: anywhere; }
+.dashboard-progress { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
+.dashboard-progress li { display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(63px,max-content); align-items: center; gap: 8px; font-size: 11px; }
+.dashboard-progress li > b { text-align: end; font-variant-numeric: tabular-nums; }
+.dashboard-progress-track { display: block; height: 8px; overflow: hidden; border-radius: 99px; background: #e5e8de; }
+.dashboard-progress-track i { display: block; height: 100%; border-radius: inherit; background: var(--olive); }
+.dashboard-month-net { padding: 14px; border-radius: 14px; background: #e8ede1; }
+.dashboard-month-totals { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 12px 0; }
+.dashboard-month-totals dd { margin: 4px 0 0; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.dashboard-month-link { width: 100%; }

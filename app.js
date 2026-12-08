@@ -317,9 +317,64 @@ function homeBreakdownDetails(key){
  open(homeBreakdownMeta[key][0],'<p class="note">This month</p>'+(rows.length?'<div class="report-detail">'+content+'</div>':nothing("No entries this month")));
 }
 
+const dashboardSlideNames=["Last 7 days","7-day progress","This month"];
+let dashboardSlide=0;
+function dashboardProgress(){
+ const end=today(), start=shiftDate(end,-6), range=cashFlow(start,end);
+ const days=Array.from({length:7},(_,i)=>{
+  const day=shiftDate(start,i);
+  return {day,pay:sum(range.incoming.filter(x=>x.date===day),x=>x.amount)};
+ });
+ const peak=Math.max(1,...days.map(x=>x.pay));
+ return '<div class="home-chart-head"><h2>7-day progress</h2><span>'+shortDate(start)+' – '+shortDate(end)+'</span></div>'+
+  '<div class="dashboard-progress-summary"><small>Total income</small><strong>'+m(sum(days,x=>x.pay))+'</strong></div>'+
+  '<ul class="dashboard-progress">'+days.map(({day,pay})=>{
+   const label=new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"short"});
+   return '<li><span>'+label+'</span><span class="dashboard-progress-track" aria-hidden="true"><i style="width:'+Math.max(0,pay/peak*100)+'%"></i></span><b>'+m(pay)+'</b></li>';
+  }).join("")+'</ul>';
+}
+function dashboardMonth(){
+ const month=monthFigures(0);
+ return '<div class="home-chart-head"><h2>This month</h2><span>'+esc(month.name)+'</span></div>'+
+  '<div class="dashboard-month-net"><small>Net cash flow</small><strong>'+signed(month.net)+'</strong></div>'+
+  '<dl class="dashboard-month-totals"><div><dt>Money in</dt><dd>'+m(sum(month.incoming,x=>x.amount))+'</dd></div><div><dt>Money out</dt><dd>'+m(sum(month.outgoing,x=>x.amount))+'</dd></div></dl>'+
+  button("View monthly breakdown","open-month","secondary dashboard-month-link");
+}
+function dashboardCarousel(){
+ const contents=[homeTimeline(),dashboardProgress(),dashboardMonth()];
+ const slides=contents.map((html,i)=>'<div class="dashboard-slide" role="group" aria-roledescription="slide" aria-label="'+dashboardSlideNames[i]+'"'+(i===dashboardSlide?'':' inert aria-hidden="true"')+'>'+
+  (i===0?'<section id="home-chart" class="home-chart" aria-labelledby="home-chart-title">'+html+'</section>':'<section class="home-chart">'+html+'</section>')+'</div>').join("");
+ return '<section class="dashboard-carousel" aria-label="Dashboard activity" aria-roledescription="carousel"><div id="dashboard-track" class="dashboard-track" tabindex="0" aria-label="Swipe or use the arrow keys to switch activity cards">'+slides+'</div>'+
+  '<div class="balance-dots dashboard-dots" aria-label="Switch activity card">'+dashboardSlideNames.map((name,i)=>'<button type="button" data-act="dashboard-slide" data-id="'+i+'" aria-label="Show '+name+'"'+(i===dashboardSlide?' aria-current="true"':'')+'><span></span></button>').join("")+'</div></section>';
+}
+function captureDashboard(){
+ const track=$("dashboard-track");
+ track.scrollLeft=track.clientWidth*dashboardSlide;
+ track.addEventListener("scroll",()=>{
+  if(!track.clientWidth)return;
+  dashboardSlide=Math.min(dashboardSlideNames.length-1,Math.max(0,Math.round(track.scrollLeft/track.clientWidth)));
+  for(const [i,slide] of [...track.children].entries()){
+   slide.inert=i!==dashboardSlide;
+   if(slide.inert)slide.setAttribute("aria-hidden","true");else slide.removeAttribute("aria-hidden");
+  }
+  for(const [i,dot] of track.parentElement.querySelectorAll(".dashboard-dots button").entries()){
+   if(i===dashboardSlide)dot.setAttribute("aria-current","true");else dot.removeAttribute("aria-current");
+  }
+ },{passive:true});
+ track.addEventListener("keydown",e=>{
+  if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;
+  e.preventDefault();
+  jumpDashboard(dashboardSlide+(e.key==="ArrowRight"?1:-1));
+ });
+}
+function jumpDashboard(index){
+ const track=$("dashboard-track");
+ if(!track||!Number.isInteger(index)||index<0||index>=dashboardSlideNames.length)return;
+ track.scrollTo({left:index*track.clientWidth,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+}
 function home(){
  const [a,b]=dates("week"), week=inRange(a,b), d=today(), t=inRange(d,d), upcoming=billsOpen()[0];
- return walletAvatar()+'<section id="home-chart" class="home-chart" aria-labelledby="home-chart-title">'+homeTimeline()+'</section>'+balanceCard()+'<section id="home-breakdown" class="home-breakdown" aria-labelledby="home-breakdown-title">'+homeBreakdown()+'</section>'+section("Accounts",button("See all","accounts","smallaction"))+accountsList()+section("Budget",button("Open","budget","smallaction"))+'<div class="panel">'+(upcoming?item(esc(upcoming.bill.name),display(upcoming.due),m(upcoming.bill.amount),"bill",upcoming.bill.id,"◷"):item("Next bill","No bills scheduled","Add","newbill","","◷"))+'</div>'+section("Amazon Flex",button("Open","routes","smallaction"))+'<div class="panel flexgrid"><div><small>Today</small><b>'+m(sum(t,r=>r.pay))+'</b><small>'+hours(sum(t,r=>r.minutes))+'</small></div><div><small>This week</small><b>'+m(sum(week,r=>r.pay))+'</b><small>'+hours(sum(week,r=>r.minutes))+'</small></div></div>';
+ return walletAvatar()+dashboardCarousel()+balanceCard()+'<section id="home-breakdown" class="home-breakdown" aria-labelledby="home-breakdown-title">'+homeBreakdown()+'</section>'+section("Accounts",button("See all","accounts","smallaction"))+accountsList()+section("Budget",button("Open","budget","smallaction"))+'<div class="panel">'+(upcoming?item(esc(upcoming.bill.name),display(upcoming.due),m(upcoming.bill.amount),"bill",upcoming.bill.id,"◷"):item("Next bill","No bills scheduled","Add","newbill","","◷"))+'</div>'+section("Amazon Flex",button("Open","routes","smallaction"))+'<div class="panel flexgrid"><div><small>Today</small><b>'+m(sum(t,r=>r.pay))+'</b><small>'+hours(sum(t,r=>r.minutes))+'</small></div><div><small>This week</small><b>'+m(sum(week,r=>r.pay))+'</b><small>'+hours(sum(week,r=>r.minutes))+'</small></div></div>';
 }
 function segments(opts,current,act){return '<div class="segments" role="group">'+opts.map(([v,s])=>'<button type="button" aria-pressed="'+(v===current)+'" data-act="'+act+'" data-id="'+v+'">'+s+'</button>').join("")+'</div>'}
 let routeHistoryView="list", routeCalendarOffset=0;
@@ -589,7 +644,7 @@ function accountScreen(){
  const a=ac(focusAccount);if(!a)return heading("Accounts",'<div class="accounttools">'+button("+ Add","newaccount","title-action")+'<button type="button" class="round-action" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 12h3m4 0h9M4 17h11m4 0h1"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button></div>')+accountsList(true)+'<div class="actions">'+button("Transfer","transfer")+button("Record spending","spend")+'</div>';
  const l=ledger(a.id);return button(accountReturn.page==="home"?"‹ Home":accountReturn.page==="analytics"?"‹ Analytics":"‹ All accounts","account-back","toplink")+heading(esc(a.name),button("Rename","rename-account","title-action",a.id))+'<section class="hero account-card"><div class="eyebrow">'+esc(a.type)+' balance</div><div class="big">'+balanceText(a.id)+'</div><small>'+(a.opening===null?"Starting balance not set":"Tracked balance")+'</small></section><div class="actions">'+button(a.opening===null?"Set balance":"Correct balance","balance","secondary",a.id)+(a.id===data.flex?'<span class="secondary deposit-tag"><i aria-hidden="true"></i>Flex deposit account</span>':button("Set for Flex","flexaccount","secondary",a.id))+'</div>'+section("Activity")+(l.length?'<div class="panel">'+l.map(t=>item(esc(t.label),display(t.date)+" · "+esc(t.meta),signed(t.amount),t.kind,t.id,t.amount<0?"−":"+")).join("")+'</div>':nothing("No activity yet"));
 }
-function render(){if(document.body.dataset.auth!=="unlocked")return;for(const id of Object.keys(titles)){const b=$(id);if(!b)continue;if(page===id||(page==="accounts"&&id===(accountReturn.page==="analytics"?"analytics":"home")))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}document.body.dataset.page=page;view.innerHTML=(readError?'<p class="error">Saved data couldn’t be loaded. Nothing will be overwritten.</p>':"")+(page==="budget"&&monthOpen?monthly():({home,routes,budget,analytics,accounts:accountScreen}[page])());if(page==="home")captureCarousel();if(page==="budget"&&monthOpen)bindMonthSwipe();if(page==="analytics")bindReportChart();}
+function render(){if(document.body.dataset.auth!=="unlocked")return;for(const id of Object.keys(titles)){const b=$(id);if(!b)continue;if(page===id||(page==="accounts"&&id===(accountReturn.page==="analytics"?"analytics":"home")))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}document.body.dataset.page=page;view.innerHTML=(readError?'<p class="error">Saved data couldn’t be loaded. Nothing will be overwritten.</p>':"")+(page==="budget"&&monthOpen?monthly():({home,routes,budget,analytics,accounts:accountScreen}[page])());if(page==="home"){captureDashboard();captureCarousel()}if(page==="budget"&&monthOpen)bindMonthSwipe();if(page==="analytics")bindReportChart();}
 function go(p,id=""){page=p;focusAccount=id;monthOpen=false;render();window.scrollTo(0,0)}
 function open(title,html){const wasOpen=sheet.open;if(!wasOpen)dialogFocus=document.activeElement;body.innerHTML='<div class="line"><h2 id="sheet-title">'+title+'</h2><button id="close" type="button" aria-label="Close">×</button></div>'+html;$("close").onclick=()=>sheet.close();if(!sheet.open){sheet.showModal();$("close").focus({preventScroll:true});}}
 function err(s){const el=$("formerror");if(el)el.textContent=s;else flash(s)}
@@ -887,6 +942,7 @@ function act(a,id=""){
  }
  if(a==="home-breakdown-view"){selectHomeBreakdown(id);return}
  if(a==="home-breakdown-detail"){homeBreakdownDetails(id);return}
+ if(a==="dashboard-slide"){jumpDashboard(Number(id));return}
  if(a==="home-day"){selectHomeDay(id);return}
  if(a==="home-day-detail"){homeDayDetails(id);return}
  if(a.startsWith("report-")){reportAction(a,id);return}
