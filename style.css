@@ -354,3 +354,23 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
   --action-surface: #fdf4f4;
   --action-icon: #f9e1e1;
 }
+
+.net-worth {
+  display: grid;
+  gap: 5px;
+  margin-block: 14px;
+  padding: 17px 19px;
+  border: 1px solid #dce4d6;
+  border-radius: 18px;
+  background: #f0f4ed;
+  color: #24331f;
+}
+.net-worth h2 { margin: 0; font-size: 15px; }
+.net-worth strong {
+  font-size: clamp(26px, 8vw, 34px);
+  line-height: 1.12;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.net-worth small { color: #52604c; }
