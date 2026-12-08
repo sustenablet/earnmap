@@ -581,7 +581,9 @@ function balanceForm(id){const a=ac(id);if(!a)return;form(a.opening===null?"Set 
  return save({...data,tx:[...data.tx,{id:uuid(),account:id,to:null,date:today(),label:"Balance correction",amount:delta,bill:null,type:"adjustment"}]},"Balance corrected");
 })}
 function quickActions(){
- open("Quick actions",'<div class="transaction-actions">'+button("Add income","income","secondary")+button("Add expense","expense","secondary")+'</div>');
+ open("Quick actions",'<div class="transaction-actions">'+
+  button('<span aria-hidden="true">+</span>Add income',"income","transaction-action transaction-income")+
+  button('<span aria-hidden="true">−</span>Add expense',"expense","transaction-action transaction-expense")+'</div>');
 }
 function txForm(kind,billId="",fromHint="",toHint=""){
  const bill=data.bills.find(b=>b.id===billId), due=bill?billDue(bill):null, transferring=kind==="transfer", quickExpense=kind==="expense";

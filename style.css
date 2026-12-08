@@ -242,5 +242,44 @@ body[data-auth="locked"] main{padding:calc(env(safe-area-inset-top) + 22px) 24px
 }
 body[data-auth="locked"] .floating-add { display: none; }
 body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-inset-bottom)); }
-.transaction-actions { display: grid; gap: 10px; }
-.transaction-actions button { min-height: 48px; }
+.transaction-actions {
+  display: grid;
+  gap: 14px;
+  margin-block: 20px 10px;
+}
+.transaction-action {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 66px;
+  padding: 12px 16px;
+  border: 1px solid var(--action-border);
+  border-radius: 15px;
+  background: var(--action-surface);
+  color: var(--action-color);
+  text-align: start;
+  font-size: 16px;
+  font-weight: 700;
+}
+.transaction-action > span {
+  display: grid;
+  flex: 0 0 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--action-icon);
+  font-size: 24px;
+  line-height: 1;
+}
+.transaction-income {
+  --action-color: #22613e;
+  --action-border: #d4e9db;
+  --action-surface: #f2f9f4;
+  --action-icon: #def0e4;
+}
+.transaction-expense {
+  --action-color: #9a3535;
+  --action-border: #f0d8d8;
+  --action-surface: #fdf4f4;
+  --action-icon: #f9e1e1;
+}
