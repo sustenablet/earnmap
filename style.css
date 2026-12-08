@@ -400,7 +400,7 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .route-calendar-grid button small { font-size: 10px; color: inherit; }
 .route-calendar-empty { color: var(--mute); }
 
-.dashboard-carousel { margin-bottom: 14px; }
+.dashboard-carousel { position: relative; margin-bottom: 14px; }
 .dashboard-track {
   display: flex;
   overflow-x: auto;
@@ -410,8 +410,16 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .dashboard-track::-webkit-scrollbar { display: none; }
 .dashboard-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
 .dashboard-slide .home-chart { height: 100%; margin: 0; }
-.dashboard-carousel .dashboard-dots { margin: 0; padding: 0; justify-content: center; }
-.dashboard-carousel .dashboard-dots button { min-height: 36px; }
+.dashboard-slide .home-chart-head { padding-inline-end: 68px; }
+.dashboard-carousel .dashboard-dots {
+  top: 5px;
+  right: 10px;
+  left: auto;
+  transform: none;
+  margin: 0;
+  padding: 0;
+}
+.dashboard-carousel .dashboard-dots button { min-width: 20px; min-height: 38px; }
 .dashboard-progress-summary, .dashboard-month-net { display: grid; gap: 3px; margin: 10px 0; }
 .dashboard-progress-summary small, .dashboard-month-net small, .dashboard-month-totals dt { color: var(--mute); font-size: 12px; }
 .dashboard-progress-summary strong, .dashboard-month-net strong { font-size: clamp(24px, 7vw, 34px); letter-spacing: -.045em; overflow-wrap: anywhere; }

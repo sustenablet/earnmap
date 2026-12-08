@@ -168,7 +168,7 @@ function homeTimeline(){
  }).join("");
  const summary=(title,amount,key,rows)=>'<button type="button" class="home-day-total" data-act="home-day-detail" data-id="'+key+'"'+(rows.length?"":" disabled")+'><span><i aria-hidden="true" class="'+key+'"></i>'+title+'</span><b>'+m(amount)+'</b></button>';
  const paid=picked.bill.length?'<p class="home-paid-names">'+picked.bill.slice(0,2).map(x=>esc(x.label)).join(" · ")+(picked.bill.length>2?" · +"+(picked.bill.length-2):"")+'</p>':"";
- return '<div class="home-chart-head"><h2 id="home-chart-title">Last 7 days</h2><span>'+esc(shortDate(start)+" – "+shortDate(end))+'</span></div><div class="home-plot-wrap">'+plot+'<div class="home-chart-days" aria-label="Select a day">'+choices+'</div></div>'+
+ return '<div class="home-chart-head"><h2 id="home-chart-title">Last 7 days</h2></div><div class="home-plot-wrap">'+plot+'<div class="home-chart-days" aria-label="Select a day">'+choices+'</div></div>'+
   '<div class="home-day-readout" aria-live="polite"><b>'+esc(picked.d===end?"Today":new Date(picked.d+"T12:00:00").toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"}))+'</b><div>'+
   summary("Income",picked.up,"incoming",picked.incoming)+summary("Bills paid",picked.down,"bill",picked.bill)+'</div>'+paid+'</div>';
 }
@@ -326,7 +326,7 @@ function dashboardProgress(){
   return {day,pay:sum(range.incoming.filter(x=>x.date===day),x=>x.amount)};
  });
  const peak=Math.max(1,...days.map(x=>x.pay));
- return '<div class="home-chart-head"><h2>7-day progress</h2><span>'+shortDate(start)+' – '+shortDate(end)+'</span></div>'+
+ return '<div class="home-chart-head"><h2>7-day progress</h2></div>'+
   '<div class="dashboard-progress-summary"><small>Total income</small><strong>'+m(sum(days,x=>x.pay))+'</strong></div>'+
   '<ul class="dashboard-progress">'+days.map(({day,pay})=>{
    const label=new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"short"});
@@ -335,8 +335,8 @@ function dashboardProgress(){
 }
 function dashboardMonth(){
  const month=monthFigures(0);
- return '<div class="home-chart-head"><h2>This month</h2><span>'+esc(month.name)+'</span></div>'+
-  '<div class="dashboard-month-net"><small>Net cash flow</small><strong>'+signed(month.net)+'</strong></div>'+
+ return '<div class="home-chart-head"><h2>This month</h2></div>'+
+  '<div class="dashboard-month-net"><small>'+esc(month.name)+' · Net cash flow</small><strong>'+signed(month.net)+'</strong></div>'+
   '<dl class="dashboard-month-totals"><div><dt>Money in</dt><dd>'+m(sum(month.incoming,x=>x.amount))+'</dd></div><div><dt>Money out</dt><dd>'+m(sum(month.outgoing,x=>x.amount))+'</dd></div></dl>'+
   button("View monthly breakdown","open-month","secondary dashboard-month-link");
 }
