@@ -116,10 +116,10 @@ function balanceCard(){
  const views=balanceViews(),idx=visibleBalance(views);
  if(!views.length)return '<section class="bankhero balance-carousel" aria-label="Account balances"><div class="banklabel">Accounts</div><div class="bankbalance">—</div>'+button("+ Add an account","newaccount","secondary")+'</section>';
  const body=views.map((v,i)=>{
-  const a=v.account,key=a?.id??"",savings=a?.type==="Savings";
+  const a=v.account,key=a?.id??"",savings=a?.type==="Savings", investments=a?.type==="Investments";
   const quick=savings?qbutton("Add to Savings","transfer-in",plus,key)+qbutton("Move Out","transfer",move,key)+qbutton("Activity","account","M5 18h14M7 14v-3m5 3V6m5 8V9",key):
-    qbutton("Add Income","income",plus,key)+qbutton("Transfer","transfer",move,key)+qbutton("Log Block","route",block)+qbutton("Spending","spend","M5 12h14",key);
-  return '<div class="balance-slide" role="group" aria-roledescription="slide" aria-label="'+esc(v.title)+', '+(i+1)+' of '+views.length+'" data-balance-index="'+i+'"'+(i===idx?'':' inert aria-hidden="true"')+'><div class="balance-summary"><div class="banklabel">'+esc(v.title)+'</div><div class="bankbalance">'+v.value+'</div></div><div class="quickbar'+(savings?" is-savings":"")+'">'+quick+'</div></div>';
+    qbutton("Add Income","income",plus,key)+qbutton("Transfer","transfer",move,key)+(investments?"":qbutton("Log Block","route",block))+qbutton("Spending","spend","M5 12h14",key);
+  return '<div class="balance-slide" role="group" aria-roledescription="slide" aria-label="'+esc(v.title)+', '+(i+1)+' of '+views.length+'" data-balance-index="'+i+'"'+(i===idx?'':' inert aria-hidden="true"')+'><div class="balance-summary"><div class="banklabel">'+esc(v.title)+'</div><div class="bankbalance">'+v.value+'</div></div><div class="quickbar'+(savings?" is-savings":investments?" is-investments":"")+'">'+quick+'</div></div>';
  }).join("");
  const dots=views.length>1?'<div class="balance-dots" aria-label="Switch balance view">'+views.map((v,i)=>'<button type="button" data-act="balance-jump" data-id="'+i+'" aria-label="Show '+esc(v.title)+'"'+(i===idx?' aria-current="true"':'')+'><span></span></button>').join("")+'</div>':"";
  return '<section class="bankhero balance-carousel'+(views.length>1?" has-pages":"")+'" aria-label="Account balances"'+(views.length>1?' aria-roledescription="carousel"':'')+'><div id="balance-track" class="balance-track"'+(views.length>1?' tabindex="0" aria-label="Swipe or use the arrow keys to switch balances"':'')+'>'+body+'</div>'+dots+'</section>';
