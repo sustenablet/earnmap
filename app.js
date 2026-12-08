@@ -319,7 +319,7 @@ function homeBreakdownDetails(key){
 
 function home(){
  const [a,b]=dates("week"), week=inRange(a,b), d=today(), t=inRange(d,d), upcoming=billsOpen()[0];
- return walletAvatar()+'<section id="home-chart" class="home-chart" aria-labelledby="home-chart-title">'+homeTimeline()+'</section>'+balanceCard()+'<section id="home-breakdown" class="home-breakdown" aria-labelledby="home-breakdown-title">'+homeBreakdown()+'</section>'+monthShortcut()+section("Accounts",button("See all","accounts","smallaction"))+accountsList()+section("Budget",button("Open","budget","smallaction"))+'<div class="panel">'+(upcoming?item(esc(upcoming.bill.name),display(upcoming.due),m(upcoming.bill.amount),"bill",upcoming.bill.id,"◷"):item("Next bill","No bills scheduled","Add","newbill","","◷"))+'</div>'+section("Amazon Flex",button("Open","routes","smallaction"))+'<div class="panel flexgrid"><div><small>Today</small><b>'+m(sum(t,r=>r.pay))+'</b><small>'+hours(sum(t,r=>r.minutes))+'</small></div><div><small>This week</small><b>'+m(sum(week,r=>r.pay))+'</b><small>'+hours(sum(week,r=>r.minutes))+'</small></div></div>';
+ return walletAvatar()+'<section id="home-chart" class="home-chart" aria-labelledby="home-chart-title">'+homeTimeline()+'</section>'+balanceCard()+'<section id="home-breakdown" class="home-breakdown" aria-labelledby="home-breakdown-title">'+homeBreakdown()+'</section>'+section("Accounts",button("See all","accounts","smallaction"))+accountsList()+section("Budget",button("Open","budget","smallaction"))+'<div class="panel">'+(upcoming?item(esc(upcoming.bill.name),display(upcoming.due),m(upcoming.bill.amount),"bill",upcoming.bill.id,"◷"):item("Next bill","No bills scheduled","Add","newbill","","◷"))+'</div>'+section("Amazon Flex",button("Open","routes","smallaction"))+'<div class="panel flexgrid"><div><small>Today</small><b>'+m(sum(t,r=>r.pay))+'</b><small>'+hours(sum(t,r=>r.minutes))+'</small></div><div><small>This week</small><b>'+m(sum(week,r=>r.pay))+'</b><small>'+hours(sum(week,r=>r.minutes))+'</small></div></div>';
 }
 function segments(opts,current,act){return '<div class="segments" role="group">'+opts.map(([v,s])=>'<button type="button" aria-pressed="'+(v===current)+'" data-act="'+act+'" data-id="'+v+'">'+s+'</button>').join("")+'</div>'}
 let routeHistoryRange="", routeHistoryOpen=new Set();
@@ -409,9 +409,6 @@ function forecast(fig){
 const totals={incoming:"Money in",outgoing:"Money out",flex:"Flex pay",other:"Other income",bill:"Bills paid",spending:"Other spending"};
 const totalButton=(key,total)=>'<button type="button" class="smallaction" data-act="month-detail" data-id="'+key+'" aria-label="'+totals[key]+': '+m(total)+'">'+m(total)+' <span aria-hidden="true">›</span></button>';
 const periodAmount=(name,rows,key)=>item(name,"",m(sum(rows,x=>x.amount)),"month-detail",key);
-function monthShortcut(){
- const z=monthFigures(0);return '<div class="panel month-shortcut">'+item("This Month","Money in and out",signed(z.net),"open-month","","↗")+'</div>';
-}
 function changeMonth(step,focus=""){
  const n=monthOffset+step;if(n>0||n< -1200)return;monthOffset=n;render();
  if(focus)view.querySelector('[data-act="'+focus+'"]')?.focus({preventScroll:true});
