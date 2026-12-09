@@ -334,7 +334,7 @@ function dashboardProgress(){
  const dateLabel=new Date(selected.day+"T12:00:00").toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"});
  return '<div class="home-chart-head"><h2>7-day progress</h2></div>'+
   '<div class="dashboard-progress-summary"><strong>'+m(sum(days,x=>x.pay))+'</strong><small>Total income · Earned on '+earned+' of 7 days</small></div>'+
-  '<div class="dashboard-progress" role="group" aria-label="Daily income">'+days.map(({day,pay})=>{
+  '<div class="dashboard-progress" role="group" aria-label="Daily income">'+days.map(({day,pay,planned})=>{
    const label=new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"short"});
    return '<button type="button" data-act="dashboard-progress-day" data-id="'+day+'" aria-pressed="'+(day===selected.day)+'" aria-label="'+display(day)+', '+m(pay)+' income"><span class="dashboard-progress-segment'+(pay>0?' earned':'')+'" aria-hidden="true"></span><span>'+label+'</span></button>';
   }).join("")+'</div>'+
@@ -384,23 +384,59 @@ function home(){
  return walletAvatar()+'<div id="block-checkins" aria-live="polite"></div>'+dashboardCarousel()+paycheckCard()+balanceCard()+'<section id="home-breakdown" class="home-breakdown" aria-labelledby="home-breakdown-title">'+homeBreakdown()+'</section>'+section("Accounts",button("See all","accounts","smallaction"))+accountsList()+section("Budget",button("Open","budget","smallaction"))+'<div class="panel">'+(upcoming?item(esc(upcoming.bill.name),display(upcoming.due),m(upcoming.bill.amount),"bill",upcoming.bill.id,"◷"):item("Next bill","No bills scheduled","Add","newbill","","◷"))+'</div>'+section("Amazon Flex",button("Open","routes","smallaction"))+'<div class="panel flexgrid"><div><small>Today</small><b>'+m(sum(t,r=>r.pay))+'</b><small>'+hours(sum(t,r=>r.minutes))+'</small></div><div><small>This week</small><b>'+m(sum(week,r=>r.pay))+'</b><small>'+hours(sum(week,r=>r.minutes))+'</small></div></div>';
 }
 function segments(opts,current,act){return '<div class="segments" role="group">'+opts.map(([v,s])=>'<button type="button" aria-pressed="'+(v===current)+'" data-act="'+act+'" data-id="'+v+'">'+s+'</button>').join("")+'</div>'}
-let routeHistoryView="list", routeCalendarOffset=0;
-const routeBlockItems=blocks=>blocks.slice().reverse().map((r,i)=>item("Route #"+(i+1),hours(r.minutes),m(r.pay),"route",r.id)).join("");
-function routePeriodNav(label,step,older="older",newer="newer"){
- return '<div class="period line"><button type="button" class="secondary" data-act="'+older+'" aria-label="Previous period">‹</button><b>'+esc(label)+'</b><button type="button" '+(step===0?"disabled ":"")+'class="secondary" data-act="'+newer+'" aria-label="Next period">›</button></div>';
+let routeHistoryView="list", routeCalendarOffset=0, routeFilter="all";
+const routeFilterLabels={all:"All blocks",upcoming:"Upcoming",completed:"Completed"};
+const scheduledInRange=(a,b)=>scheduledRoutes().filter(r=>r.date>=a&&r.date<=b);
+function historyBlocks(a,b){
+ const actual=routeFilter==="upcoming"?[]:inRange(a,b);
+ const upcoming=routeFilter==="completed"?[]:scheduledInRange(routeFilter==="upcoming"&&a<today()?today():a,b);
+ return [...actual,...upcoming.map(r=>({...r,scheduled:true}))].sort((x,y)=>y.date.localeCompare(x.date));
 }
-function routeCalendar(start,end,rows){
+function lastRoutePeriod(mode,ignoreFilter=false){
+ const last=!ignoreFilter&&routeFilter==="completed"?today():scheduledRoutes().at(-1)?.date??today();
+ if(last<=today())return 0;
+ const [start]=dates(mode);
+ if(mode==="month")return (Number(last.slice(0,4))-Number(start.slice(0,4)))*12+Number(last.slice(5,7))-Number(start.slice(5,7));
+ return Math.floor((Date.parse(last)-Date.parse(start))/604800000);
+}
+function routeBlockItems(blocks){
+ let n=0;
+ return [...blocks.filter(r=>!r.scheduled).reverse(),...blocks.filter(r=>r.scheduled)].map(r=>r.scheduled?
+  item("Scheduled block",scheduledTime(r)+hours(r.minutes)+(r.date<today()?" · Not logged":""),m(r.pay),"scheduled-block",r.id,"◷"):
+  item("Route #"+(++n),hours(r.minutes),m(r.pay),"route",r.id)).join("");
+}
+function routePeriodNav(label,step,older="older",newer="newer",limit=0){
+ return '<div class="period line"><button type="button" class="secondary" data-act="'+older+'" aria-label="Previous period">‹</button><b>'+esc(label)+'</b><button type="button" '+(step>=limit?"disabled ":"")+'class="secondary" data-act="'+newer+'" aria-label="Next period">›</button></div>';
+}
+function routeCalendar(start,end,rows,agenda=false){
  const all=period==="all", [a,b,label]=all?dates("month",routeCalendarOffset):[start,end];
  const counts=new Map();
- for(const row of rows)counts.set(row.date,(counts.get(row.date)??0)+1);
+ for(const row of rows){
+  const day=counts.get(row.date)??{completed:0,scheduled:0};
+  day[row.scheduled?"scheduled":"completed"]++;
+  counts.set(row.date,day);
+ }
  const cells=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(day=>'<span class="route-calendar-weekday">'+day+'</span>');
  const first=new Date(a+"T12:00:00"), leading=(first.getDay()+6)%7;
- for(let i=0;i<leading;i++)cells.push('<span aria-hidden="true"></span>');
+ for(let i=0;i<leading;i++)cells.push('<span class="route-calendar-padding" aria-hidden="true"></span>');
  for(let day=a;day<=b;day=shiftDate(day,1)){
-  const count=counts.get(day)??0, number=Number(day.slice(-2));
-  cells.push(count?'<button type="button" data-act="route-calendar-day" data-id="'+day+'" aria-label="'+display(day)+', '+count+' '+(count===1?"block":"blocks")+'"><b>'+number+'</b><small>'+count+'</small></button>':'<span class="route-calendar-empty">'+number+'</span>');
+  const {completed=0,scheduled=0}=counts.get(day)??{}, count=completed+scheduled, number=Number(day.slice(-2));
+  const detail=[completed?completed+" completed":"",scheduled?scheduled+" scheduled":""].filter(Boolean).join(", ");
+  const marks=agenda?'<span class="agenda-marks" aria-hidden="true">'+(completed?'<i class="done">'+completed+'</i>':"")+(scheduled?'<i class="planned">'+scheduled+'</i>':"")+'</span>':count?'<small>'+count+'</small>':"";
+  cells.push(count||agenda?'<button type="button" class="'+(count?"has-blocks ":"")+(!completed&&scheduled?"only-scheduled":"")+'" data-act="route-calendar-day" data-id="'+day+'" aria-label="'+display(day)+', '+(detail||"no blocks")+'"'+(day===today()?' aria-current="date"':"")+'><b>'+number+'</b>'+marks+'</button>':'<span class="route-calendar-empty">'+number+'</span>');
  }
- return '<div class="panel route-calendar">'+(all?routePeriodNav(label,routeCalendarOffset,"route-calendar-older","route-calendar-newer"):"")+'<div class="route-calendar-grid">'+cells.join("")+'</div></div>';
+ if(agenda)while((cells.length-7)%7)cells.push('<span class="route-calendar-padding" aria-hidden="true"></span>');
+ return '<div class="panel route-calendar'+(agenda?' route-agenda':'')+'">'+(all?routePeriodNav(label,routeCalendarOffset,"route-calendar-older","route-calendar-newer",lastRoutePeriod("month")):"")+
+  '<div class="route-calendar-grid" aria-label="'+(agenda?"Full month agenda":"Block calendar")+'">'+cells.join("")+'</div>'+
+  (agenda?'<div class="agenda-key"><span><i class="done"></i>Completed</span><span><i class="planned"></i>Scheduled</span></div>':"")+'</div>';
+}
+function routesOptions(){
+ const views=[["list","List view"],["calendar","Calendar view"],...(period==="month"?[["agenda","Agenda view"]]:[])];
+ const options=(pairs,key,act)=>pairs.map(([id,name])=>'<button type="button" class="secondary route-option" aria-pressed="'+(id===key)+'" data-act="'+act+'" data-id="'+id+'"><span>'+name+'</span><span aria-hidden="true">'+(id===key?"✓":"")+'</span></button>').join("");
+ open("Block options",'<div class="stack route-options"><h3>Show blocks</h3>'+options(Object.entries(routeFilterLabels),routeFilter,"route-filter")+'<h3>View</h3>'+options(views,routeHistoryView,"route-history-view")+'</div>');
+}
+function scheduledMetrics(rows){
+ return rows.length?'<div class="route-scheduled-stats"><b>Scheduled</b><span>'+m(sum(rows,r=>r.pay))+' expected · '+hours(sum(rows,r=>r.minutes))+' · '+rows.length+' '+(rows.length===1?"block":"blocks")+'</span></div>':"";
 }
 let routeHistoryRange="", routeHistoryOpen=new Set();
 function routeDayGroups(rows,rangeKey){
@@ -413,38 +449,41 @@ function routeDayGroups(rows,rangeKey){
  if(routeHistoryRange!==key){routeHistoryRange=key;routeHistoryOpen=new Set(rows.length?[rows[0].date]:[]);}
  return [...days].map(([d,blocks])=>{
   const day=new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",year:"numeric"});
-  const total=m(sum(blocks,r=>r.pay)), work=hours(sum(blocks,r=>r.minutes));
+  const logged=blocks.filter(r=>!r.scheduled), scheduled=blocks.filter(r=>r.scheduled);
+  const total=logged.length?m(sum(logged,r=>r.pay)):m(sum(scheduled,r=>r.pay));
+  const work=(logged.length?logged.length+' '+(logged.length===1?"block":"blocks")+' · '+hours(sum(logged,r=>r.minutes)):"")+
+   (scheduled.length?(logged.length?" · ":"")+scheduled.length+" scheduled"+(logged.length?"":" · "+hours(sum(scheduled,r=>r.minutes))):"");
   const entries=routeBlockItems(blocks);
-  return '<details class="route-day" data-route-day="'+d+'"'+(routeHistoryOpen.has(d)?" open":"")+'><summary><span><b>'+esc(day)+'</b><small>'+blocks.length+' '+(blocks.length===1?"block":"blocks")+' · '+work+'</small></span><b class="route-day-pay">'+total+'</b><span class="route-day-chevron" aria-hidden="true">'+icon("m7 10 5 5 5-5")+'</span></summary><div class="route-day-entries">'+entries+'</div></details>';
+  return '<details class="route-day" data-route-day="'+d+'"'+(routeHistoryOpen.has(d)?" open":"")+'><summary><span><b>'+esc(day)+'</b><small>'+work+'</small></span><b class="route-day-pay">'+total+(logged.length?"":'<small>Expected</small>')+'</b><span class="route-day-chevron" aria-hidden="true">'+icon("m7 10 5 5 5-5")+'</span></summary><div class="route-day-entries">'+entries+'</div></details>';
  }).join("");
 }
-function routeWeekChart(start,todayDate,weekly){
+function routeWeekChart(start,todayDate,weekly,scheduled){
  const days=Array.from({length:7},(_,i)=>{
   const day=shiftDate(start,i);
-  return {day,pay:sum(weekly.filter(r=>r.date===day),r=>r.pay)};
+  return {day,pay:sum(weekly.filter(r=>r.date===day),r=>r.pay),planned:sum(scheduled.filter(r=>r.date===day),r=>r.pay)};
  });
- const peak=Math.max(1,...days.map(x=>x.pay));
- return '<ul class="route-week-chart" aria-label="Daily pay for selected week">'+days.map(({day,pay})=>{
+ const peak=Math.max(1,...days.map(x=>x.pay+x.planned));
+ return '<ul class="route-week-chart" aria-label="Daily pay for selected week">'+days.map(({day,pay,planned})=>{
   const name=new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"short"});
-  const amount=m(pay), description=name+": "+(day>todayDate?"upcoming":amount);
-  return '<li'+(day===todayDate?' class="is-today" aria-current="date"':'')+'><span class="route-chart-label">'+description+'</span><div class="route-chart-track" aria-hidden="true"><i style="--fill:'+Math.max(0,pay/peak*100)+'%"></i></div><b aria-hidden="true">'+name+'</b></li>';
+  const amount=m(pay), description=name+": "+amount+" earned"+(planned?", "+m(planned)+" expected":"");
+  return '<li'+(day===todayDate?' class="is-today" aria-current="date"':'')+'><span class="route-chart-label">'+description+'</span><div class="route-chart-track" aria-hidden="true"><i style="--fill:'+(pay+planned)/peak*100+'%"></i><i class="route-chart-earned" style="--fill:'+pay/peak*100+'%"></i></div><b aria-hidden="true">'+name+'</b></li>';
  }).join("")+'</ul>';
 }
 let routeWeekOffset=0;
 function weekTitle(){return routeWeekOffset===0?"This week":routeWeekOffset===-1?"Last week":"Week of "+shortDate(dates("week",routeWeekOffset)[0])}
 function weekContents(){
  const [start,end]=dates("week",routeWeekOffset), d=today(), through=routeWeekOffset===0?d:end, weekly=inRange(start,through);
- const pay=sum(weekly,r=>r.pay), minutes=sum(weekly,r=>r.minutes);
+ const scheduled=scheduledInRange(start,end), pay=sum(weekly,r=>r.pay), minutes=sum(weekly,r=>r.minutes);
  const hourly=minutes>0?m(pay*60/minutes)+"/hr":"—";
  return section(weekTitle(),'<small aria-live="polite">'+shortDate(start)+' – '+shortDate(end)+'</small>')+
   '<div class="routes-week-card"><dl class="routes-metrics"><div><dt>Pay</dt><dd>'+m(pay)+'</dd></div><div><dt>Hours</dt><dd>'+hours(minutes)+'</dd></div><div><dt>Blocks</dt><dd>'+weekly.length+'</dd></div></dl>'+
-  routeWeekChart(start,d,weekly)+'<div class="route-week-footer"><div class="route-week-rate"><small>Avg hourly pay</small><strong>'+hourly+'</strong></div>'+button('View week details <span aria-hidden="true">›</span>',"route-week-details","route-week-details")+'</div></div>';
+  scheduledMetrics(scheduled)+routeWeekChart(start,d,weekly,scheduled)+'<div class="route-week-footer"><div class="route-week-rate"><small>Avg hourly pay</small><strong>'+hourly+'</strong></div>'+button('View week details <span aria-hidden="true">›</span>',"route-week-details","route-week-details")+'</div></div>';
 }
 function bindRouteWeek(){
  const week=view.querySelector(".routes-week");if(!week)return;
  let gesture=null;
  function move(step){
-  if(routeWeekOffset+step>0)return;
+  if(routeWeekOffset+step>lastRoutePeriod("week",true))return;
   routeWeekOffset+=step;
   const animate=!window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const chartBars=".route-chart-track i";
@@ -545,14 +584,15 @@ function routes(){
    '<section class="routes-blocks" aria-label="Today’s blocks">'+section("Today’s blocks")+
    (entries?'<div class="panel">'+entries+'</div>':nothing("No blocks logged today"))+'</section>';
  }
- const [a,b,when]=dates(period,offset),rows=inRange(a,b);
+ const [a,b,when]=dates(period,offset),rows=historyBlocks(a,b),logged=rows.filter(r=>!r.scheduled),scheduled=rows.filter(r=>r.scheduled);
  const controls=segments([["week","Week"],["month","Month"],["all","All time"]],period,"period")+
-  (period==="all"?'<div class="route-all-label"><b>All time</b></div>':routePeriodNav(when,offset));
- const stats='<dl class="routes-metrics route-history-totals"><div><dt>Pay</dt><dd>'+m(sum(rows,r=>r.pay))+'</dd></div><div><dt>Hours</dt><dd>'+hours(sum(rows,r=>r.minutes))+'</dd></div><div><dt>Blocks</dt><dd>'+rows.length+'</dd></div></dl>';
- const calendar=routeHistoryView==="calendar";
- const switcher=button(calendar?"List view":"Calendar view","route-history-view","secondary route-view-switch");
- const blocks=calendar?routeCalendar(a,b,rows):rows.length?'<div class="route-day-groups">'+routeDayGroups(rows,a+":"+b)+'</div>':nothing("No blocks logged in this period");
- return title+'<div class="routes-history-controls">'+controls+stats+'</div><section class="routes-history" aria-label="Selected period">'+section("Blocks",switcher)+blocks+'</section>';
+  (period==="all"?'<div class="route-all-label"><b>All time</b></div>':routePeriodNav(when,offset,"older","newer",lastRoutePeriod(period)));
+ const stats=(routeFilter!=="upcoming"?'<dl class="routes-metrics route-history-totals"><div><dt>Pay</dt><dd>'+m(sum(logged,r=>r.pay))+'</dd></div><div><dt>Hours</dt><dd>'+hours(sum(logged,r=>r.minutes))+'</dd></div><div><dt>Blocks</dt><dd>'+logged.length+'</dd></div></dl>':"")+scheduledMetrics(scheduled);
+ const agenda=routeHistoryView==="agenda"&&period==="month";
+ const switcher='<button type="button" class="secondary route-view-switch" data-act="routes-options" aria-haspopup="dialog">View &amp; filter</button>';
+ const blocks=agenda||routeHistoryView==="calendar"?routeCalendar(a,b,rows,agenda):rows.length?'<div class="route-day-groups">'+routeDayGroups(rows,a+":"+b+":"+routeFilter)+'</div>':nothing("No "+(routeFilter==="upcoming"?"scheduled ":"")+"blocks in this period");
+ const filter=routeFilter!=="all"?'<p class="route-active-filter">Showing '+routeFilterLabels[routeFilter].toLowerCase()+' blocks</p>':"";
+ return title+'<div class="routes-history-controls">'+controls+stats+'</div><section class="routes-history" aria-label="Selected period">'+section("Blocks",switcher)+filter+blocks+'</section>';
 }
 function cashFlow(start,end,finish=end){
  const inPeriod=x=>x.date>=start&&x.date<=finish;
@@ -1332,28 +1372,32 @@ function act(a,id=""){
  }
  if(a==="route")routeForm(id);
  else if(a==="route-week-details"){
-  routeMode="history";period="week";offset=routeWeekOffset;routeHistoryView="list";
+  routeMode="history";period="week";offset=routeWeekOffset;routeHistoryView="list";routeFilter="all";
   render();window.scrollTo(0,0);
   view.querySelector('[data-act="route-mode"]')?.focus({preventScroll:true});
  }
- else if(a==="route-history-view"){
-  routeHistoryView=routeHistoryView==="list"?"calendar":"list";
-  render();
-  view.querySelector('[data-act="route-history-view"]')?.focus({preventScroll:true});
+ else if(a==="routes-options")routesOptions()
+ else if(a==="route-history-view"||a==="route-filter"){
+  if(a==="route-history-view"&&(["list","calendar"].includes(id)||(id==="agenda"&&period==="month")))routeHistoryView=id;
+  if(a==="route-filter"&&Object.hasOwn(routeFilterLabels,id))routeFilter=id;
+  if(period!=="all")offset=Math.min(offset,lastRoutePeriod(period));
+  routeCalendarOffset=Math.min(routeCalendarOffset,lastRoutePeriod("month"));
+  if(sheet.open)sheet.close();render();
+  view.querySelector('[data-act="routes-options"]')?.focus({preventScroll:true});
  }
  else if(a==="route-calendar-older"||a==="route-calendar-newer"){
-  routeCalendarOffset=Math.min(0,routeCalendarOffset+(a==="route-calendar-older"?-1:1));
+  routeCalendarOffset=Math.min(lastRoutePeriod("month"),routeCalendarOffset+(a==="route-calendar-older"?-1:1));
   render();
   (view.querySelector('[data-act="'+a+'"]:not(:disabled)')??view.querySelector('[data-act="route-calendar-older"]'))?.focus({preventScroll:true});
  }
  else if(a==="route-calendar-day"){
-  const blocks=inRange(id,id);
-  if(blocks.length)open(display(id),'<div class="panel">'+routeBlockItems(blocks)+'</div>');
+  const blocks=historyBlocks(id,id);
+  open(display(id),blocks.length?'<div class="panel">'+routeBlockItems(blocks)+'</div>':nothing("No blocks on this day"));
  }
  else if(a==="route-mode"){routeMode=id;render();view.querySelector('[data-act="route-mode"]')?.focus({preventScroll:true})}
- else if(a==="period"){period=id;offset=0;render();view.querySelector('[data-act="period"][data-id="'+id+'"]')?.focus({preventScroll:true})}
+ else if(a==="period"){period=id;offset=0;if(id!=="month"&&routeHistoryView==="agenda")routeHistoryView="calendar";render();view.querySelector('[data-act="period"][data-id="'+id+'"]')?.focus({preventScroll:true})}
  else if(a==="older"){offset--;render()}
- else if(a==="newer"&&offset<0){offset++;render()}
+ else if(a==="newer"&&offset<lastRoutePeriod(period)){offset++;render()}
  else if(a==="newaccount")accountForm();
  else if(a==="rename-account")renameAccount(id);
  else if(a==="balance")balanceForm(id);

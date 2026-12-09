@@ -530,3 +530,23 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .checkin-actions button span{font-size:18px;line-height:1;vertical-align:-1px;margin-right:3px}
 .checkin-no{background:#fceceb;color:#8e2729}
 .checkin-yes{background:#e4efe3;color:#21552d}
+
+.route-scheduled-stats{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;border-top:1px solid var(--line);margin-top:10px;padding:9px 5px 0;color:var(--mute);font-size:12px}
+.route-scheduled-stats b{color:var(--olive)}
+.route-week-chart i{background:repeating-linear-gradient(135deg,#d5ddc9 0 4px,#e5eadf 4px 8px)}
+.route-week-chart .is-today i{background:repeating-linear-gradient(135deg,#c7d2b9 0 4px,#e5eadf 4px 8px)}
+.route-week-chart i.route-chart-earned{background:#abb596}
+.route-week-chart .is-today i.route-chart-earned{background:#5d7544}
+.route-options h3{margin:8px 0 0;font-size:13px;color:var(--mute)}
+.route-option{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.route-option[aria-pressed="true"]{background:#edf0e7;color:#324624}
+.route-active-filter{color:var(--mute);font-size:12px;margin:0 0 8px}
+.route-calendar-grid button.only-scheduled{background:#f0f1eb;border:1px dashed #a8b098}
+.route-agenda .route-calendar-grid button{min-height:53px;align-content:start;gap:5px;padding:7px 0 4px;background:#fff;border:1px solid var(--line);color:var(--ink)}
+.route-agenda .route-calendar-grid button.has-blocks{background:#f4f6ef}
+.route-agenda .route-calendar-grid button[aria-current="date"]{border-color:var(--olive)}
+.route-calendar-padding{border-radius:8px;background:rgba(0,0,0,.025)}
+.agenda-marks,.agenda-key,.agenda-key span{display:flex;align-items:center;justify-content:center;gap:3px}
+.agenda-marks i,.agenda-key i{display:grid;place-content:center;min-width:13px;height:13px;border-radius:5px;background:#dce6d2;color:#324624;font-size:9px;font-weight:700;font-style:normal}
+.agenda-marks .planned,.agenda-key .planned{background:#fff;border:1px dashed #879474}
+.agenda-key{gap:14px;margin-top:9px;font-size:11px;color:var(--mute)}
