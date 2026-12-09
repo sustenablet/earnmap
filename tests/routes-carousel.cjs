@@ -1,0 +1,53 @@
+const {chromium,devices}=require("playwright"), assert=require("node:assert/strict");
+(async()=>{
+ const binary=process.env.EARNMAP_CHROMIUM_MODULE?require(process.env.EARNMAP_CHROMIUM_MODULE):null, portable=binary?.default??binary;
+ const b=await chromium.launch(portable?{executablePath:await portable.executablePath(),args:portable.args.filter(x=>x!=="--disable-web-security")}:{});
+ try{
+  const ctx=await b.newContext({...devices["iPhone 13"],defaultBrowserType:"chromium",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  const p=await ctx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(6000);
+  await p.clock.setFixedTime(new Date("2026-12-09T18:00:00Z"));
+  const routes=[{id:"today",date:"2026-12-09",pay:4400,minutes:105,account:"check"},{id:"week",date:"2026-12-07",pay:5600,minutes:120,account:"check"},{id:"month",date:"2026-12-03",pay:7500,minutes:180,account:"check"}];
+  const scheduled=[{id:"expired",date:"2026-12-09",pay:5000,minutes:60,startTime:"09:00"},{id:"soon",date:"2026-12-09",pay:7200,minutes:180,startTime:"17:15"},{id:"future",date:"2026-12-15",pay:8000,minutes:180,startTime:"10:00"},{id:"othermonth",date:"2027-01-01",pay:4000,minutes:120}];
+  let state={version:2,accounts:[{id:"check",name:"Checking",type:"Checking",opening:0}],flex:"check",routes,scheduled,plans:[],tx:[],bills:[],legacy:[],preset:[]};
+  await p.route("**/api/account",r=>r.fulfill({json:r.request().method()==="GET"?{account:{id:"test",username:"routes"}}:{state,revision:1}}));
+  await p.goto("http://localhost:8761/");await p.locator("nav #routes").click();
+  const hero=p.getByRole("region",{name:"Routes highlights"}),track=p.locator("#routes-hero-track"),dialog=p.getByRole("dialog");
+  const dot=name=>hero.getByRole("button",{name:"Show "+name,exact:true});
+  const active=async name=>dot(name).and(p.locator('[aria-current="true"]')).waitFor();
+  assert.equal(await track.locator(".routes-hero-slide").count(),3);
+  await active("Today");await hero.getByText("$44.00",{exact:true}).waitFor();
+  const actions=p.locator(".route-log-actions");
+  assert.equal(await hero.getByRole("button",{name:"Schedule block",exact:true}).count(),0);
+  const top=await actions.evaluate(e=>e.getBoundingClientRect().top);
+  const cdp=await ctx.newCDPSession(p), box=await track.boundingBox(),y=Math.round(box.y+64);
+  const touch=(type,x)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:x===undefined?[]:[{x,y}]});
+  await touch("touchStart",Math.round(box.x+box.width*.85));
+  for(const x of [.72,.58,.42,.26,.14]){await touch("touchMove",Math.round(box.x+box.width*x)); await new Promise(r=>setTimeout(r,30));}
+  await new Promise(r=>setTimeout(r,110));
+  await touch("touchEnd");await active("Next block");
+  await p.waitForFunction(()=>{const t=document.querySelector("#routes-hero-track");return Math.abs(t.scrollLeft-t.clientWidth)<2});
+  await hero.getByText("$72.00",{exact:true}).waitFor();
+  assert.match(await hero.locator(".route-next-info").innerText(),/5:15 PM · 3 h · \$24\.00\/hr/);
+  await hero.getByRole("button",{name:"Block details"}).click();
+  await dialog.getByRole("heading",{name:"Scheduled block",exact:true}).waitFor();
+  await dialog.getByRole("button",{name:"Close",exact:true}).click();
+  await dot("Flex earnings summary").click();await active("Flex earnings summary");
+  const summary=p.locator("#routes-summary-slide");
+  await summary.getByRole("heading",{name:"This month",exact:true}).waitFor();
+  assert.deepEqual(await summary.locator("dd").allInnerTexts(),["$175.00","$377.00"]);
+  await summary.getByRole("button",{name:"Week",exact:true}).click();
+  await summary.getByRole("heading",{name:"This week",exact:true}).waitFor();
+  assert.deepEqual(await summary.locator("dd").allInnerTexts(),["$100.00","$222.00"]);
+  assert.equal(await actions.evaluate(e=>e.getBoundingClientRect().top),top);
+  await actions.getByRole("button",{name:"Schedule block",exact:true}).click();
+  await dialog.getByRole("heading",{name:"Schedule block",exact:true}).waitFor();
+  await dialog.getByRole("button",{name:"Close",exact:true}).click();
+  await actions.getByRole("button",{name:"+ Log a block",exact:true}).click();
+  await dialog.getByRole("heading",{name:"Log a block",exact:true}).waitFor();
+  await dialog.getByRole("button",{name:"Close",exact:true}).click();
+  await dot("Today").click();await active("Today");
+  await track.press("ArrowRight");await active("Next block");
+  assert.deepEqual(errors,[]);
+  console.log("PASS: real touch swipe, three slides, block details, month/week totals, keyboard and fixed block actions");
+ }finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

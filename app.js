@@ -574,17 +574,69 @@ function scheduledBlock(id){
   (r.date<=today()?button("Log as completed","complete-block","primary",id):"")+
   button("Edit schedule","edit-scheduled","secondary",id)+button("Cancel scheduled block","cancel-scheduled","screen-btn danger",id)+'</div>');
 }
+const routeSlideNames=["Today","Next block","Flex earnings summary"];
+let routeSlide=0, routeSummaryPeriod="month";
+function routeSummarySlide(){
+ const weekly=routeSummaryPeriod==="week", [a,b]=dates(routeSummaryPeriod);
+ const earned=sum(inRange(a,today()<b?today():b),r=>r.pay);
+ const expected=sum(scheduledInRange(a,b),r=>r.pay);
+ return '<div class="route-summary-head"><h2>'+(weekly?"This week":"This month")+'</h2>'+segments([["week","Week"],["month","Month"]],routeSummaryPeriod,"routes-summary-period")+'</div>'+
+  '<dl class="route-summary-totals"><div><dt>Flex pay earned</dt><dd>'+m(earned)+'</dd></div><div><dt>Total est.</dt><dd>'+m(earned+expected)+'</dd></div></dl>';
+}
+function nextBlockSlide(d){
+ const next=scheduledRoutes().filter(r=>r.date>=d&&(!Number.isFinite(scheduledStart(r))||scheduledStart(r)>=Date.now()))
+  .sort((a,b)=>a.date.localeCompare(b.date)||(a.startTime??"99:99").localeCompare(b.startTime??"99:99"))[0];
+ return '<h2>Next block</h2>'+(next?
+  '<div class="routes-pay route-next-pay">'+m(next.pay)+'</div><div class="routes-today-hours route-next-info">'+shortDate(next.date)+' · '+(scheduledTime(next)||"Time not set · ")+hours(next.minutes)+' · '+blockRate(next.pay,next.minutes)+'</div>'+
+  button('Block details <span aria-hidden="true">›</span>',"scheduled-block","route-slide-details",next.id):
+  '<p class="routes-today-hours route-empty-slide">No upcoming blocks scheduled.</p>');
+}
+function routesCarousel(d,daily){
+ const dayLabel=new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
+ const todaySlide='<div class="routes-today-top"><h2>Today’s earnings</h2><time datetime="'+d+'">'+dayLabel+'</time></div>'+
+  '<div class="routes-pay">'+m(sum(daily,r=>r.pay))+'</div><div class="routes-today-hours">'+hours(sum(daily,r=>r.minutes))+' worked · '+daily.length+' '+(daily.length===1?"block":"blocks")+'</div>';
+ const slides=[todaySlide,nextBlockSlide(d),routeSummarySlide()].map((html,i)=>
+  '<div class="dashboard-slide routes-hero-slide" role="group" aria-roledescription="slide" aria-label="'+routeSlideNames[i]+'"'+(i===routeSlide?"":' inert aria-hidden="true"')+
+  '><div class="routes-today"'+(i===2?' id="routes-summary-slide"':"")+'>'+html+'</div></div>').join("");
+ return '<section class="routes-hero" aria-label="Routes highlights" aria-roledescription="carousel">'+
+  '<div id="routes-hero-track" class="dashboard-track" tabindex="0" aria-label="Swipe or use the arrow keys to switch Routes cards">'+slides+'</div>'+
+  '<div class="routes-hero-dots" role="group" aria-label="Select Routes card">'+routeSlideNames.map((name,i)=>'<button type="button" data-act="routes-slide" data-id="'+i+'" aria-label="Show '+name+'"'+(i===routeSlide?' aria-current="true"':"")+'><span aria-hidden="true"></span></button>').join("")+'</div></section>';
+}
+function jumpRoutesSlide(index){
+ const track=$("routes-hero-track");
+ if(!track||!Number.isInteger(index)||index<0||index>=routeSlideNames.length)return;
+ track.scrollTo({left:track.clientWidth*index,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+}
+function bindRoutesSlides(){
+ const track=$("routes-hero-track");if(!track)return;
+ track.scrollLeft=track.clientWidth*routeSlide;
+ track.addEventListener("scroll",()=>{
+  if(!track.clientWidth)return;
+  const current=Math.max(0,Math.min(routeSlideNames.length-1,Math.round(track.scrollLeft/track.clientWidth)));
+  if(current===routeSlide)return;
+  if(track.children[routeSlide]?.contains(document.activeElement))track.focus({preventScroll:true});
+  routeSlide=current;
+  [...track.children].forEach((slide,i)=>{
+   slide.inert=i!==current;
+   if(slide.inert)slide.setAttribute("aria-hidden","true");else slide.removeAttribute("aria-hidden");
+  });
+  track.parentElement.querySelectorAll(".routes-hero-dots button").forEach((dot,i)=>{
+   if(i===current)dot.setAttribute("aria-current","true");else dot.removeAttribute("aria-current");
+  });
+ },{passive:true});
+ track.addEventListener("keydown",e=>{
+  if(e.target!==track||!["ArrowLeft","ArrowRight"].includes(e.key))return;
+  e.preventDefault();jumpRoutesSlide(routeSlide+(e.key==="ArrowRight"?1:-1));
+ });
+}
 function routes(){
  const history=routeMode==="history", next=history?"recent":"history";
  const title=heading("Routes",button(history?"Overview":"History","route-mode","title-action routes-switch",next));
  if(!history){
   const d=today(), daily=inRange(d,d);
-  const dayLabel=new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
   const entries=daily.slice().reverse().map((r,i)=>item("Route #"+(i+1),hours(r.minutes),m(r.pay),"route",r.id,"↗")).join("");
-  return title+
-   '<section class="routes-today" aria-label="Today"><div class="routes-today-top"><h2>Today’s earnings</h2><time datetime="'+d+'">'+dayLabel+'</time></div>'+
-   '<div class="routes-pay">'+m(sum(daily,r=>r.pay))+'</div><div class="routes-today-hours">'+hours(sum(daily,r=>r.minutes))+' worked · '+daily.length+' '+(daily.length===1?"block":"blocks")+'</div>'+
-   '<div class="route-log-actions">'+button("+ Log a block","route","primary routes-log")+button("Schedule block","schedule-block","secondary routes-log")+'</div></section>'+upcomingRoutes()+
+  return title+routesCarousel(d,daily)+
+   '<div class="route-log-actions">'+button("+ Log a block","route","primary routes-log")+button("Schedule block","schedule-block","secondary routes-log")+'</div>'+upcomingRoutes()+
    '<section class="routes-week" aria-label="'+weekTitle()+'" tabindex="0">'+weekContents()+'</section>'+
    '<section class="routes-blocks" aria-label="Today’s blocks">'+section("Today’s blocks")+
    (entries?'<div class="panel">'+entries+'</div>':nothing("No blocks logged today"))+'</section>';
@@ -824,7 +876,7 @@ function accountScreen(){
  const a=ac(focusAccount);if(!a)return heading("Accounts",'<div class="accounttools">'+button("+ Add","newaccount","title-action")+'<button type="button" class="round-action" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 12h3m4 0h9M4 17h11m4 0h1"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button></div>')+accountsList(true)+'<div class="actions">'+button("Transfer","transfer")+button("Record spending","spend")+'</div>';
  const l=ledger(a.id);return button(accountReturn.page==="home"?"‹ Home":accountReturn.page==="analytics"?"‹ Analytics":"‹ All accounts","account-back","toplink")+heading(esc(a.name),'<button type="button" class="round-action" data-act="edit-account" data-id="'+esc(a.id)+'" aria-label="Edit account" aria-haspopup="dialog">'+icon("m14 6 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z")+'</button>')+'<section class="hero account-card"><div class="eyebrow">'+esc(a.type)+' balance</div><div class="big">'+balanceText(a.id)+'</div><small>'+(a.opening===null?"Starting balance not set":"Tracked balance")+'</small></section><div class="actions">'+button(a.opening===null?"Set balance":"Correct balance","balance","secondary",a.id)+(a.id===data.flex?'<span class="secondary deposit-tag"><i aria-hidden="true"></i>Flex deposit account</span>':button("Set for Flex","flexaccount","secondary",a.id))+'</div>'+section("Activity")+(l.length?'<div class="panel">'+l.map(t=>item(esc(t.label),display(t.date)+" · "+esc(t.meta),signed(t.amount),t.kind,t.id,t.amount<0&&t.meta==="Spending"?expenseIcon(t.label):t.amount<0?"−":"+")).join("")+'</div>':nothing("No activity yet"));
 }
-function render(){if(document.body.dataset.auth!=="unlocked")return;for(const id of Object.keys(titles)){const b=$(id);if(!b)continue;if(page===id||(page==="accounts"&&id===(accountReturn.page==="analytics"?"analytics":"home")))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}document.body.dataset.page=page;view.innerHTML=(readError?'<p class="error">Saved data couldn’t be loaded. Nothing will be overwritten.</p>':"")+(page==="budget"&&monthOpen?monthly():({home,routes,budget,analytics,accounts:accountScreen}[page])());if(page==="home"){captureDashboard();captureCarousel()}refreshBlockCheckins();if(page==="budget"&&monthOpen)bindMonthSwipe();if(page==="routes")bindRouteWeek();if(page==="analytics")bindReportChart();}
+function render(){if(document.body.dataset.auth!=="unlocked")return;for(const id of Object.keys(titles)){const b=$(id);if(!b)continue;if(page===id||(page==="accounts"&&id===(accountReturn.page==="analytics"?"analytics":"home")))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}document.body.dataset.page=page;view.innerHTML=(readError?'<p class="error">Saved data couldn’t be loaded. Nothing will be overwritten.</p>':"")+(page==="budget"&&monthOpen?monthly():({home,routes,budget,analytics,accounts:accountScreen}[page])());if(page==="home"){captureDashboard();captureCarousel()}refreshBlockCheckins();if(page==="budget"&&monthOpen)bindMonthSwipe();if(page==="routes"){bindRoutesSlides();bindRouteWeek()}if(page==="analytics")bindReportChart();}
 function go(p,id=""){page=p;focusAccount=id;monthOpen=false;render();window.scrollTo(0,0)}
 function open(title,html){const wasOpen=sheet.open;if(!wasOpen)dialogFocus=document.activeElement;body.innerHTML='<div class="line"><h2 id="sheet-title">'+title+'</h2><button id="close" type="button" aria-label="Close">×</button></div>'+html;$("close").onclick=()=>sheet.close();if(!sheet.open){sheet.showModal();$("close").focus({preventScroll:true});}}
 function err(s){const el=$("formerror");if(el)el.textContent=s;else flash(s)}
@@ -1356,6 +1408,12 @@ function act(a,id=""){
    card.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
   }
   return;
+ }
+ if(a==="routes-slide"){jumpRoutesSlide(Number(id));return}
+ if(a==="routes-summary-period"){
+  const card=$("routes-summary-slide");if(!card||!["week","month"].includes(id)||id===routeSummaryPeriod)return;
+  routeSummaryPeriod=id;card.innerHTML=routeSummarySlide();
+  card.querySelector('[data-id="'+id+'"]')?.focus({preventScroll:true});return;
  }
  if(a==="dashboard-slide"){jumpDashboard(Number(id));return}
  if(a==="paycheck-setup"){paycheckSetup();return}
