@@ -64,3 +64,14 @@ a.throws(()=>mergeEarnmapBackup(current,file({bills:[{...bill("new-water","Water
 a.throws(()=>mergeEarnmapBackup(current,{}),/valid Earnmap backup/);
 
 console.log("PASS: additive state validation, history-only route multiset, import idempotency, duplicate bills/payments, ID conflicts, account remapping, non-destructive opening balances, prior schedule payment dates.");
+
+const scheduledBlock={id:"pending",date,pay:9200,minutes:240};
+const scheduledFile=file({scheduled:[scheduledBlock]});
+const importedSchedule=mergeEarnmapBackup(file({}),scheduledFile);
+a.equal(importedSchedule.added.scheduled,1);
+a.deepEqual(importedSchedule.state.scheduled,[scheduledBlock]);
+a.equal(mergeEarnmapBackup(importedSchedule.state,scheduledFile).added.scheduled,0);
+const alreadyCompleted=file({routes:[route("pending",9000,240)]});
+a.deepEqual(mergeEarnmapBackup(alreadyCompleted,scheduledFile).state.scheduled,[]);
+a.deepEqual(mergeEarnmapBackup(scheduledFile,alreadyCompleted).state.scheduled,[]);
+a.equal(valid(file({scheduled:[scheduledBlock],routes:alreadyCompleted.routes})),false);

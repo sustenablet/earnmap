@@ -24,8 +24,10 @@ const validProfile=p=>p==null||(
 );
 const validPaycheck=p=>p==null||(typeof p==="object"&&!Array.isArray(p)&&safeId(p.id)&&p.id.length<=40&&named(p.name)&&isInt(p.estimate,1)&&okDate(p.first)&&(p.frequency===undefined||["weekly","biweekly","monthly"].includes(p.frequency)));
 function valid(d){if(d?.version!==2||!validPaycheck(d.paycheck)||!validProfile(d.profile)||!isList(d.accounts,a=>a&&safeId(a.id)&&named(a.name)&&types.includes(a.type)&&(a.opening===null||isInt(a.opening)),100)||!unique(d.accounts))return false;
+ const scheduledIds=new Set(Array.isArray(d.scheduled)?d.scheduled.map(x=>x?.id):[]);
  const ids=new Set(d.accounts.map(a=>a.id)), has=id=>ids.has(id), record=o=>o&&safeId(o.id)&&okDate(o.date);
  return (d.flex===null||has(d.flex))&&isList(d.routes,r=>oldRoute(r)&&(r.account===null||has(r.account)))&&unique(d.routes)
+ &&(d.scheduled===undefined||(isList(d.scheduled,r=>oldRoute(r)&&r.account===undefined,1500)&&unique(d.scheduled)&&!d.routes.some(r=>scheduledIds.has(r.id))))
  &&isList(d.plans,p=>record(p)&&named(p.source)&&(p.recordedOnSave===undefined||(p.recordedOnSave===true&&p.kind==="flex"&&Array.isArray(p.parts)&&p.parts.every(a=>a&&okDate(a.moved))))&&(p.direct===undefined||(p.direct===true&&p.kind==="income"&&Array.isArray(p.parts)&&p.parts.length>0&&p.parts.every(a=>a&&a.moved===p.date)&&p.parts.reduce((n,a)=>n+a.amount,0)<p.amount))&&has(p.from)&&["income","flex"].includes(p.kind)&&isInt(p.amount,1)&&isList(p.parts,a=>a&&has(a.to)&&a.to!==p.from&&isInt(a.amount,1)&&(a.moved===null||okDate(a.moved)),100)&&new Set(p.parts.map(a=>a.to)).size===p.parts.length&&p.parts.reduce((n,a)=>n+a.amount,0)<=p.amount)&&unique(d.plans)
  &&isList(d.tx,t=>record(t)&&named(t.label)&&has(t.account)&&isInt(t.amount)&&(t.to===null||has(t.to)&&t.to!==t.account&&t.amount>0)&&(t.bill===null||safeId(t.bill))&&(t.occ===undefined||safeId(t.bill)&&okDate(t.occ))&&(t.type===undefined||["adjustment","spending","bill","transfer"].includes(t.type)))&&unique(d.tx)
  &&isList(d.bills,b=>record(b)&&named(b.name)&&isInt(b.amount,1)&&(b.repeat===undefined||["once","monthly"].includes(b.repeat)))&&unique(d.bills)
@@ -480,6 +482,20 @@ function bindRouteWeek(){
   if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();move(e.key==="ArrowLeft"?-1:1)}
  };
 }
+function scheduledRoutes(){
+ return (data.scheduled??[]).slice().sort((a,b)=>a.date.localeCompare(b.date));
+}
+function upcomingRoutes(){
+ const rows=scheduledRoutes();
+ return '<section class="routes-upcoming" aria-label="Upcoming blocks">'+section("Upcoming blocks")+
+  (rows.length?'<div class="panel">'+rows.map(r=>item(shortDate(r.date),hours(r.minutes)+(r.date<today()?" · Not logged":" · Scheduled"),m(r.pay),"scheduled-block",r.id,"◷")).join("")+'</div>':nothing("No scheduled blocks"))+'</section>';
+}
+function scheduledBlock(id){
+ const r=(data.scheduled??[]).find(x=>x.id===id);if(!r)return;
+ open("Scheduled block",'<div class="scheduled-summary"><strong>'+m(r.pay)+'</strong><span>'+display(r.date)+' · '+hours(r.minutes)+'</span></div><div class="stack">'+
+  (r.date<=today()?button("Log as completed","complete-block","primary",id):"")+
+  button("Edit schedule","edit-scheduled","secondary",id)+button("Cancel scheduled block","cancel-scheduled","screen-btn danger",id)+'</div>');
+}
 function routes(){
  const history=routeMode==="history", next=history?"recent":"history";
  const title=heading("Routes",button(history?"Overview":"History","route-mode","title-action routes-switch",next));
@@ -490,7 +506,7 @@ function routes(){
   return title+
    '<section class="routes-today" aria-label="Today"><div class="routes-today-top"><h2>Today’s earnings</h2><time datetime="'+d+'">'+dayLabel+'</time></div>'+
    '<div class="routes-pay">'+m(sum(daily,r=>r.pay))+'</div><div class="routes-today-hours">'+hours(sum(daily,r=>r.minutes))+' worked · '+daily.length+' '+(daily.length===1?"block":"blocks")+'</div>'+
-   button("+ Log a block","route","primary routes-log")+'</section>'+
+   '<div class="route-log-actions">'+button("+ Log a block","route","primary routes-log")+button("Schedule block","schedule-block","secondary routes-log")+'</div></section>'+upcomingRoutes()+
    '<section class="routes-week" aria-label="'+weekTitle()+'" tabindex="0">'+weekContents()+'</section>'+
    '<section class="routes-blocks" aria-label="Today’s blocks">'+section("Today’s blocks")+
    (entries?'<div class="panel">'+entries+'</div>':nothing("No blocks logged today"))+'</section>';
@@ -646,8 +662,9 @@ function analyticsProjection(bounds, asOf=today()){
  due.sort((x,y)=>x.date.localeCompare(y.date));
  const received=sum(actual.incoming,x=>x.amount), anticipated=sum(expected,x=>x.amount);
  const paid=sum(actual.bill,x=>x.amount), outstanding=sum(due,x=>x.amount);
- const income=received+anticipated;
- return {received,anticipated,paid,outstanding,income,afterBills:income-paid-outstanding,expected,due};
+ const scheduled=(data.scheduled??[]).filter(r=>r.date>=a&&r.date<=b).slice().sort((x,y)=>x.date.localeCompare(y.date));
+ const flexEstimate=sum(scheduled,r=>r.pay),income=received+anticipated+flexEstimate;
+ return {received,anticipated,paid,outstanding,income,afterBills:income-paid-outstanding,expected,due,scheduled,flexEstimate};
 }
 function projectionCard(isIncome){
  const bounds=reportBounds(projectionOffset), z=analyticsProjection(bounds);
@@ -655,13 +672,13 @@ function projectionCard(isIncome){
  const row=(label,value)=>'<div><dt>'+label+'</dt><dd>'+m(value)+'</dd></div>';
  const entries=(name,rows)=>rows.length?'<div class="projection-entries"><h3>'+name+'</h3>'+rows.map(x=>'<div><span>'+esc(x.label)+'<small>'+shortDate(x.date)+(x.date<today()?(name==="Unpaid bills"?" · Overdue":" · Unconfirmed"):"")+'</small></span><b>'+m(x.amount)+'</b></div>').join("")+'</div>':"";
  const controls='<div class="projection-nav"><button type="button" class="secondary" aria-label="Previous projection '+periodName+'" data-act="report-projection" data-id="-1" '+(projectionOffset===0?"disabled":"")+'>‹</button><span>'+esc(projectionOffset===0?"This "+periodName:projectionOffset===1?"Next "+periodName:reportRange(bounds))+'</span><button type="button" class="secondary" aria-label="Next projection '+periodName+'" data-act="report-projection" data-id="1" '+(projectionOffset===12?"disabled":"")+'>›</button></div>';
- const detail=entries("Expected paychecks",z.expected)+(isIncome?"":entries("Unpaid bills",z.due));
+ const detail=entries("Expected paychecks",z.expected)+(z.scheduled.length?'<div class="projection-entries"><h3>Scheduled Flex</h3>'+z.scheduled.map(r=>item(shortDate(r.date),hours(r.minutes)+(r.date<today()?" · Not logged":""),m(r.pay),"scheduled-block",r.id)).join("")+'</div>':"")+(isIncome?"":entries("Unpaid bills",z.due));
  return '<section class="report-projection panel" aria-labelledby="projection-title"><div class="projection-head"><h2 id="projection-title">Projection</h2>'+controls+'</div>'+
  '<div class="projection-range">'+esc(reportRange(bounds))+'</div>'+
  '<div class="projection-total"><small>'+(isIncome?"Projected income":"Projected after bills")+'</small><strong>'+m(isIncome?z.income:z.afterBills)+'</strong></div>'+
- '<dl class="projection-rows">'+row("Received so far",z.received)+row("Expected paychecks",z.anticipated)+(isIncome?"":row("Bills already paid",z.paid)+row("Unpaid bills",z.outstanding))+'</dl>'+
+ '<dl class="projection-rows">'+row("Received so far",z.received)+row("Expected paychecks",z.anticipated)+row("Scheduled Flex",z.flexEstimate)+(isIncome?"":row("Bills already paid",z.paid)+row("Unpaid bills",z.outstanding))+'</dl>'+
  (detail?'<details><summary>View breakdown</summary>'+detail+'</details>':"")+
- '<p class="projection-note">'+(isIncome?"Flex counts when logged. Estimates don’t change balances.":"Before other spending. This is not an account balance.")+'</p>'+
+ '<p class="projection-note">'+(isIncome?"Scheduled Flex is estimated until you log it. Estimates don’t change balances.":"Before other spending. This is not an account balance.")+'</p>'+
  (!data.paycheck?button("Set up a paycheck","paycheck-setup","smallaction"):"")+'</section>';
 }
 function analytics(){
@@ -768,22 +785,39 @@ function bindDrum(drum,initial){
  choose(rows.findIndex(row=>Number(row.dataset.value)===initial));
  return ()=>Number(rows[index()].dataset.value);
 }
-function routeForm(id){
- const r=data.routes.find(r=>r.id===id);if(!r&&!ac(data.flex)){if(!data.accounts.length)return accountForm(()=>flexForm(()=>routeForm()));return flexForm(()=>routeForm());}const dest=r?r.account:data.flex;
+function routeForm(id,mode="actual"){
+ const scheduling=mode==="schedule",completing=mode==="complete";
+ const scheduled=(data.scheduled??[]).find(x=>x.id===id),r=mode==="actual"?data.routes.find(x=>x.id===id):null;
+ if(id&&!r&&!scheduled)return;
+ if(completing&&(!scheduled||scheduled.date>today()))return;
+ const reopen=()=>routeForm(id,mode);
+ if(!scheduling&&!r&&!ac(data.flex)){if(!data.accounts.length)return accountForm(()=>flexForm(reopen));return flexForm(reopen);}
+ const dest=r?r.account:data.flex, prior=r??scheduled;
  const del=r?button("Delete block","delete-route","danger",r.id):"";
- const initial=r?.minutes??0, initialHour=Math.floor(initial/60), initialMinute=initial-initialHour*60;
+ const initial=prior?.minutes??0, initialHour=Math.floor(initial/60), initialMinute=initial-initialHour*60;
  const minuteValues=Array.from({length:60},(_,i)=>i);
  if(!minuteValues.includes(initialMinute))minuteValues.push(initialMinute);
  minuteValues.sort((a,b)=>a-b);
- const payField='<label>Pay<input class="block-pay" name="pay" type="text" inputmode="numeric" autocomplete="off" placeholder="$0.00" value="'+(r?m(r.pay):"")+'" required></label>';
+ const payField='<label>'+(scheduling?"Expected pay":"Pay")+'<input class="block-pay" name="pay" type="text" inputmode="numeric" autocomplete="off" placeholder="$0.00" value="'+(prior?m(prior.pay):"")+'" required></label>';
  const duration='<fieldset class="block-time"><legend>Hours</legend><div class="duration-clock">'+
-  durationDrum("Hours worked",Array.from({length:25},(_,i)=>i))+'<span aria-hidden="true">hr</span>'+
-  durationDrum("Minutes worked",minuteValues)+'<span aria-hidden="true">min</span></div></fieldset>';
- form(r?"Edit block":"Log a block",payField+duration+'<p class="note">'+(dest?'Adds to '+displayName(dest):'Previous block · Does not change balances')+'</p>'+del,r?"Save changes":"Save block",f=>{
+  durationDrum(scheduling?"Scheduled hours":"Hours worked",Array.from({length:25},(_,i)=>i))+'<span aria-hidden="true">hr</span>'+
+  durationDrum(scheduling?"Scheduled minutes":"Minutes worked",minuteValues)+'<span aria-hidden="true">min</span></div></fieldset>';
+ const fields=(scheduling||completing?dateIn("Block date",scheduled?.date??today()):"")+payField+duration;
+ const title=scheduling?(scheduled?"Edit scheduled block":"Schedule block"):completing?"Log completed block":r?"Edit block":"Log a block";
+ const note=scheduling?"Included in Projection until logged. Does not change balances.":dest?"Adds to "+displayName(dest):"Previous block · Does not change balances";
+ form(title,fields+'<p class="note">'+note+'</p>'+del,scheduling?"Save schedule":r?"Save changes":"Save block",f=>{
   const pay=Number(f.get("pay").replace(/[^0-9]/g,"")), minutes=readHours()*60+readMinutes();
   if(!f.get("pay")||!isInt(pay,0))throw Error("Enter a valid block payment.");
   if(!(minutes>0&&minutes<=1440))throw Error("Choose a duration greater than zero and up to 24 hours.");
-  const next={...data,routes:r?data.routes.map(x=>x.id===r.id?{...x,pay,minutes}:x):[...data.routes,{id:uuid(),date:today(),pay,minutes,account:dest}]};
+  const when=scheduling?f.get("date"):completing?checked(f):today(), pending=data.scheduled??[];
+  if((scheduling||completing)&&scheduled&&!pending.some(x=>x.id===scheduled.id))throw Error("This block is no longer scheduled.");
+  if(scheduling){
+   if(!okDate(when)||(when<today()&&when!==scheduled?.date))throw Error("Choose today or a future date.");
+   const entry={id:scheduled?.id??uuid(),date:when,pay,minutes};
+   return save({...data,scheduled:scheduled?pending.map(x=>x.id===scheduled.id?entry:x):[...pending,entry]},"Block scheduled");
+  }
+  const next={...data,routes:r?data.routes.map(x=>x.id===r.id?{...x,pay,minutes}:x):[...data.routes,{id:completing?scheduled.id:uuid(),date:when,pay,minutes,account:dest}]};
+  if(completing)next.scheduled=pending.filter(x=>x.id!==scheduled.id);
   if(dest&&unplanned(dest,next)<0)throw Error("Adjust the Flex distribution before lowering this block’s pay.");
   return save(next,"Block saved");
  });
@@ -1170,7 +1204,7 @@ function previewBackupImport(incoming){
  const snapshot=data, merged=mergeEarnmapBackup(snapshot,incoming);
  const amount=new TextEncoder().encode(JSON.stringify(merged.state)).length;
  if(amount>3*1024*1024-512)throw Error("This import is too large for cloud saves.");
- const labels={accounts:"Accounts",routes:"Flex blocks",plans:"Income and distributions",tx:"Transactions",bills:"Bills",legacy:"Earlier payouts"};
+ const labels={accounts:"Accounts",routes:"Flex blocks",scheduled:"Scheduled Flex blocks",plans:"Income and distributions",tx:"Transactions",bills:"Bills",legacy:"Earlier payouts"};
  const additions=Object.entries(merged.added).filter(([,n])=>n>0);
  const settingsChanged=merged.state.profile!==snapshot.profile||merged.state.flex!==snapshot.flex||merged.state.preset!==snapshot.preset||merged.state.paycheck!==snapshot.paycheck;
  if(!additions.length&&!settingsChanged){open("Nothing new to import",'<p class="note">There are no new entries to add. Your account hasn’t changed.</p>');return;}
@@ -1240,6 +1274,12 @@ function act(a,id=""){
  if(a==="account"){accountReturn={page,y:window.scrollY};go("accounts",id);return}
  if(a==="account-back"){go(accountReturn.page);window.scrollTo(0,accountReturn.y);return}
  if(a==="settings"){settings();return}
+ if(a==="scheduled-block"){scheduledBlock(id);return}
+ if(a==="schedule-block"||a==="edit-scheduled"){routeForm(id,"schedule");return}
+ if(a==="complete-block"){routeForm(id,"complete");return}
+ if(a==="cancel-scheduled"){
+  approve("Cancel scheduled block?","This removes the estimate. Your balances won’t change.","Cancel block",()=>save({...data,scheduled:(data.scheduled??[]).filter(x=>x.id!==id)},"Scheduled block removed"));return;
+ }
  if(a==="route")routeForm(id);
  else if(a==="route-week-details"){
   routeMode="history";period="week";offset=routeWeekOffset;routeHistoryView="list";

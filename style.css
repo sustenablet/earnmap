@@ -512,3 +512,12 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .projection-entries b{white-space:nowrap}
 .projection-note{margin:9px 0 0;line-height:1.4}
 .report-projection .smallaction{margin-top:8px}
+
+.route-log-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.route-log-actions .routes-log{margin:0;width:100%;min-height:46px;padding:8px 6px;font-size:13px}
+.routes-upcoming{margin-top:18px}
+.scheduled-summary{display:grid;gap:4px;margin:10px 0 16px}
+.scheduled-summary strong{font-size:28px;line-height:1.15}
+.scheduled-summary span{font-size:13px;color:#606257}
+.projection-entries button.item{display:flex;padding:8px 0}
+.projection-entries button.item .itemcopy{display:block;padding:0}

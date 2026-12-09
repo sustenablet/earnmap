@@ -1,7 +1,7 @@
 "use strict";
 const cloud={account:null,revision:0,hasSnapshot:false,status:"",flight:null,dirty:false,conflict:false,connecting:false};
 let guestData=data,guestError=readError,accountView=false;
-const guestHasData=()=>!!guestData.profile||["accounts","routes","plans","tx","bills","legacy"].some(k=>guestData[k]?.length);
+const guestHasData=()=>!!guestData.profile||["accounts","routes","scheduled","plans","tx","bills","legacy"].some(k=>guestData[k]?.length);
 const draftKey=id=>"earnmap.pending."+id;
 const accountStatus=()=>cloud.account?(cloud.status||(cloud.hasSnapshot?"Saved to your account":"Ready to save")):"On this device";
 function cloudStatus(value){

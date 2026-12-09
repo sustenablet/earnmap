@@ -20,5 +20,12 @@ a.equal((await post('signin',{username:uid,password:'wrong password 78'})).s,401
 const reset=await post('recover',{username:uid,password:'New long password 39',recovery:user.j.recovery});a.equal(reset.s,200);
 a.notEqual(reset.j.recovery,user.j.recovery);a.equal((await post('load',{},signedIn.cookie)).s,401);
 a.deepEqual((await post('load',{},reset.cookie)).j.state,payload);
+const planned={id:'scheduled',date:'2026-12-11',pay:9200,minutes:240};
+const scheduled={...payload,scheduled:[planned]};
+a.equal((await post('save',{revision:1,state:scheduled},reset.cookie)).j.revision,2);
+a.deepEqual((await post('load',{},reset.cookie)).j.state,scheduled);
+const completed={...planned,account:'checking'};
+a.equal((await post('save',{revision:2,state:{...scheduled,routes:[completed]}},reset.cookie)).s,400);
+a.equal((await post('save',{revision:2,state:{...scheduled,scheduled:[],routes:[completed]}},reset.cookie)).j.revision,3);
 a.equal((await post('signout',{},reset.cookie)).s,200);a.equal((await post('load',{},reset.cookie)).s,401);
 console.log('API: signed-out rejection, cross-origin rejection, account isolation, conflict protection, recovery-key rotation, old sessions revoked, signout.');

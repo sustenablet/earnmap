@@ -54,7 +54,7 @@ function mergeEarnmapBackup(current, incoming) {
  // Match exact IDs first, reserving their record fingerprint so different IDs
  // can consume only the remaining copies. Preserve genuine repeated entries.
  function mergeRows(key, mapped, fingerprint, allow=()=>true){
-  const old=current[key], ids=byId(old), counts=new Map(), rows=[...old];
+  const old=current[key]??[], ids=byId(old), counts=new Map(), rows=[...old];
   for(const r of old){const k=fingerprint(r);counts.set(k,(counts.get(k)??0)+1);}
   function match(k){const n=counts.get(k)??0;if(n>0){counts.set(k,n-1);return true}return false}
   for(const r of mapped)if(ids.has(r.id)){match(fingerprint(ids.get(r.id)));skipped++;}
@@ -113,6 +113,11 @@ function mergeEarnmapBackup(current, incoming) {
  });
  const legacy=mergeRows("legacy",incoming.legacy,p=>JSON.stringify([p.date,labelKey(p.source),p.amount,p.parts.map(v=>[labelKey(v.name),v.amount]).sort()]));
  const state={...current,accounts,routes,plans,tx,bills,legacy,flex:current.flex??(incoming.flex===null?null:identity.get(incoming.flex))};
+ if(current.scheduled!==undefined||incoming.scheduled!==undefined){
+  const completed=new Set([...routes,...incoming.routes].map(r=>r.id));
+  added.scheduled=0;
+  state.scheduled=mergeRows("scheduled",(incoming.scheduled??[]).filter(r=>!completed.has(r.id)),routeKey).filter(r=>!completed.has(r.id));
+ }
  if(!state.profile&&incoming.profile) state.profile=incoming.profile;
  if(state.paycheck===undefined&&incoming.paycheck) state.paycheck=incoming.paycheck;
  if(!state.preset.length&&incoming.preset.length) state.preset=incoming.preset;
