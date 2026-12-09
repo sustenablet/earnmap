@@ -828,7 +828,8 @@ function routeForm(id,mode="actual"){
  const dest=r?r.account:data.flex, prior=r??scheduled;
  const del=r?button("Delete block","delete-route","danger",r.id):"";
  const initial=prior?.minutes??0, initialHour=Math.floor(initial/60), initialMinute=initial-initialHour*60;
- const minuteValues=Array.from({length:60},(_,i)=>i);
+ const minuteValues=[0,15,30,45];
+ // Keep the original duration available when editing or completing an older block.
  if(!minuteValues.includes(initialMinute))minuteValues.push(initialMinute);
  minuteValues.sort((a,b)=>a-b);
  const payField='<label>'+(scheduling?"Expected pay":"Pay")+'<input class="block-pay" name="pay" type="text" inputmode="numeric" autocomplete="off" placeholder="$0.00" value="'+(prior?m(prior.pay):"")+'" required></label>';
