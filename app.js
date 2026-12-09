@@ -435,11 +435,13 @@ function routesOptions(){
  const options=(pairs,key,act)=>pairs.map(([id,name])=>'<button type="button" class="secondary route-option" aria-pressed="'+(id===key)+'" data-act="'+act+'" data-id="'+id+'"><span>'+name+'</span><span aria-hidden="true">'+(id===key?"✓":"")+'</span></button>').join("");
  open("Block options",'<div class="stack route-options"><h3>Show blocks</h3>'+options(Object.entries(routeFilterLabels),routeFilter,"route-filter")+'<h3>View</h3>'+options(views,routeHistoryView,"route-history-view")+'</div>');
 }
-function scheduledMetrics(rows,compact=false){
+function scheduledMetrics(rows){
  if(!rows.length)return "";
- const pay=m(sum(rows,r=>r.pay));
- const summary=compact?"Total est. "+pay:pay+' expected · '+hours(sum(rows,r=>r.minutes))+' · '+rows.length+' '+(rows.length===1?"block":"blocks");
- return '<div class="route-scheduled-stats"><b>Scheduled</b><span>'+summary+'</span></div>';
+ return '<div class="route-scheduled-stats"><b>Scheduled</b><span>'+m(sum(rows,r=>r.pay))+' expected · '+hours(sum(rows,r=>r.minutes))+' · '+rows.length+' '+(rows.length===1?"block":"blocks")+'</span></div>';
+}
+function routeEstimate(completedPay,scheduled){
+ if(!scheduled.length)return "";
+ return '<div class="route-scheduled-stats route-estimate"><b>Total est.</b><strong>'+m(completedPay+sum(scheduled,r=>r.pay))+'</strong></div>';
 }
 let routeHistoryRange="", routeHistoryOpen=new Set();
 function routeDayGroups(rows,rangeKey){
@@ -480,7 +482,7 @@ function weekContents(){
  const hourly=minutes>0?m(pay*60/minutes)+"/hr":"—";
  return section(weekTitle(),'<small aria-live="polite">'+shortDate(start)+' – '+shortDate(end)+'</small>')+
   '<div class="routes-week-card"><dl class="routes-metrics"><div><dt>Pay</dt><dd>'+m(pay)+'</dd></div><div><dt>Hours</dt><dd>'+hours(minutes)+'</dd></div><div><dt>Blocks</dt><dd>'+weekly.length+'</dd></div></dl>'+
-  scheduledMetrics(scheduled,true)+routeWeekChart(start,d,weekly,scheduled)+'<div class="route-week-footer"><div class="route-week-rate"><small>Avg hourly pay</small><strong>'+hourly+'</strong></div>'+button('View week details <span aria-hidden="true">›</span>',"route-week-details","route-week-details")+'</div></div>';
+  scheduledMetrics(scheduled)+routeEstimate(pay,scheduled)+routeWeekChart(start,d,weekly,scheduled)+'<div class="route-week-footer"><div class="route-week-rate"><small>Avg hourly pay</small><strong>'+hourly+'</strong></div>'+button('View week details <span aria-hidden="true">›</span>',"route-week-details","route-week-details")+'</div></div>';
 }
 function bindRouteWeek(){
  const week=view.querySelector(".routes-week");if(!week)return;
@@ -590,7 +592,7 @@ function routes(){
  const [a,b,when]=dates(period,offset),rows=historyBlocks(a,b),logged=rows.filter(r=>!r.scheduled),scheduled=rows.filter(r=>r.scheduled);
  const controls=segments([["week","Week"],["month","Month"],["all","All time"]],period,"period")+
   (period==="all"?'<div class="route-all-label"><b>All time</b></div>':routePeriodNav(when,offset,"older","newer",lastRoutePeriod(period)));
- const stats=(routeFilter!=="upcoming"?'<dl class="routes-metrics route-history-totals"><div><dt>Pay</dt><dd>'+m(sum(logged,r=>r.pay))+'</dd></div><div><dt>Hours</dt><dd>'+hours(sum(logged,r=>r.minutes))+'</dd></div><div><dt>Blocks</dt><dd>'+logged.length+'</dd></div></dl>':"")+scheduledMetrics(scheduled);
+ const stats=(routeFilter!=="upcoming"?'<dl class="routes-metrics route-history-totals"><div><dt>Pay</dt><dd>'+m(sum(logged,r=>r.pay))+'</dd></div><div><dt>Hours</dt><dd>'+hours(sum(logged,r=>r.minutes))+'</dd></div><div><dt>Blocks</dt><dd>'+logged.length+'</dd></div></dl>':"")+scheduledMetrics(scheduled)+routeEstimate(sum(inRange(a,b),r=>r.pay),scheduledInRange(a,b));
  const agenda=routeHistoryView==="agenda"&&period==="month";
  const switcher='<button type="button" class="secondary route-view-switch" data-act="routes-options" aria-haspopup="dialog">View &amp; filter</button>';
  const blocks=agenda||routeHistoryView==="calendar"?routeCalendar(a,b,rows,agenda):rows.length?'<div class="route-day-groups">'+routeDayGroups(rows,a+":"+b+":"+routeFilter)+'</div>':nothing("No "+(routeFilter==="upcoming"?"scheduled ":"")+"blocks in this period");

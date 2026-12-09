@@ -550,3 +550,6 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .agenda-marks i,.agenda-key i{display:grid;place-content:center;min-width:13px;height:13px;border-radius:5px;background:#dce6d2;color:#324624;font-size:9px;font-weight:700;font-style:normal}
 .agenda-marks .planned,.agenda-key .planned{background:#fff;border:1px dashed #879474}
 .agenda-key{gap:14px;margin-top:9px;font-size:11px;color:var(--mute)}
+
+.route-estimate{margin-top:5px;padding-top:5px;border:0}
+.route-estimate strong{color:var(--ink,#171714);font-variant-numeric:tabular-nums}
