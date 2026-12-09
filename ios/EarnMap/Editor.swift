@@ -6,9 +6,21 @@ struct Editor:View {
     @EnvironmentObject private var store:Store
     @EnvironmentObject private var nav:Router
     @Environment(\.dismiss) private var dismiss
-    @State private var name="",amount="",duration="",account="",to="",type="Checking",frequency="",error="",occ=""
-    @State private var date=Date.now,split=false,initialized=false,remove=false
-    @State private var parts:[String:String]=[:],reserved:Set<String>=[]
+    @State private var name=""
+    @State private var amount=""
+    @State private var duration=""
+    @State private var account=""
+    @State private var to=""
+    @State private var type="Checking"
+    @State private var frequency=""
+    @State private var error=""
+    @State private var occ=""
+    @State private var date=Date.now
+    @State private var split=false
+    @State private var initialized=false
+    @State private var remove=false
+    @State private var parts:[String:String]=[:]
+    @State private var reserved:Set<String>=[]
     @AppStorage("haptics") private var haptics=true
     var title:String {switch kind{
     case "account":return row.id.isEmpty ? "Add account":"Rename account"

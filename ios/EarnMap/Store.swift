@@ -41,9 +41,12 @@ final class Engine {
     private let engine = Engine()
     private(set) var state: Object = [:], base: Object = [:]
     @Published private(set) var model = Row()
-    @Published var message = "", status = "Saved on iPhone"
-    @Published private(set) var user = "", busy = false
-    @Published var period = "week", offset = 0
+    @Published var message = ""
+    @Published var status = "Saved on iPhone"
+    @Published private(set) var user = ""
+    @Published private(set) var busy = false
+    @Published var period = "week"
+    @Published var offset = 0
     private var owner = "guest", revision = 0, dirty = false, blocked = false
     private var generation = 0
     private let folder: URL

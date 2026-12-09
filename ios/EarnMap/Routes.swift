@@ -6,7 +6,7 @@ func weekStart(_ date:Date)->Date {
     return c.date(byAdding:.day,value:-((weekday+5)%7),to:c.startOfDay(for:date))!
 }
 func shifted(_ date:Date,_ value:Int,_ unit:Calendar.Component = .day)->Date { Calendar(identifier:.gregorian).date(byAdding:unit,value:value,to:date)! }
-func weekRoutes(_ store:Store,back:Int=0)->[Row]{
+@MainActor func weekRoutes(_ store:Store,back:Int=0)->[Row]{
     let start=shifted(weekStart(.now),back*7)
     return store.records.rows("routes").filter{$0["date"]>=dayKey(start)&&$0["date"]<=dayKey(shifted(start,6))}
 }
@@ -39,7 +39,10 @@ struct Routes:View {
 }
 struct History:View {
     @EnvironmentObject var store:Store
-    @State private var period="Month",offset=0,calendar=false,selected=Date.now
+    @State private var period="Month"
+    @State private var offset=0
+    @State private var calendar=false
+    @State private var selected=Date.now
     var anchor:Date {shifted(.now,offset,period=="Week" ? .weekOfYear:.month)}
     var bounds:(String,String) {
         if period=="All time"{return ("0000","9999")}

@@ -4,7 +4,9 @@ import Charts
 struct Home:View {
     @EnvironmentObject var store:Store
     @EnvironmentObject var nav:Router
-    @State private var slide=0, day=6, breakdown=0
+    @State private var slide=0
+    @State private var day=6
+    @State private var breakdown=0
     @ScaledMetric private var slideHeight=246.0
     @AppStorage("haptics") private var haptics=true
     @AppStorage("hideAmounts") private var hide=false

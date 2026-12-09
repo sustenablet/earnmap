@@ -15,8 +15,19 @@ struct Avatar:View {
 }
 struct Wallet:View {
     @EnvironmentObject var store:Store
-    @State private var name="",mode="signin",username="",password="",recovery="",notice="",preview="",key=""
-    @State private var importing=false,exporting=false,backup:Backup?,incoming:Object?,photo:PhotosPickerItem?
+    @State private var name=""
+    @State private var mode="signin"
+    @State private var username=""
+    @State private var password=""
+    @State private var recovery=""
+    @State private var notice=""
+    @State private var preview=""
+    @State private var key=""
+    @State private var importing=false
+    @State private var exporting=false
+    @State private var backup:Backup?
+    @State private var incoming:Object?
+    @State private var photo:PhotosPickerItem?
     @AppStorage("hideAmounts") private var hide=false
     @AppStorage("haptics") private var haptics=true
     var body:some View {Form{
