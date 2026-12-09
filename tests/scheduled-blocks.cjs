@@ -22,7 +22,7 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
   const overviewIncome=()=>page.getByRole("group",{name:"Analytics views"}).getByRole("button",{name:"Income",exact:true}).click();
   const add=async(date,pay)=>{
    await page.getByRole("button",{name:"Schedule block",exact:true}).click();
-   await d.getByLabel("Block date").fill(date);await d.getByLabel("Expected pay").fill(pay);
+   await d.getByLabel("Block date").fill(date);await d.getByLabel("Start time").fill("10:00");await d.getByLabel("Expected pay").fill(pay);
    await d.getByRole("spinbutton",{name:"Scheduled hours",exact:true}).press("ArrowDown");
    await press("Save schedule");await d.waitFor({state:"hidden"});
   };

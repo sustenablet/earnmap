@@ -116,7 +116,7 @@ function mergeEarnmapBackup(current, incoming) {
  if(current.scheduled!==undefined||incoming.scheduled!==undefined){
   const completed=new Set([...routes,...incoming.routes].map(r=>r.id));
   added.scheduled=0;
-  state.scheduled=mergeRows("scheduled",(incoming.scheduled??[]).filter(r=>!completed.has(r.id)),routeKey).filter(r=>!completed.has(r.id));
+  state.scheduled=mergeRows("scheduled",(incoming.scheduled??[]).filter(r=>!completed.has(r.id)),r=>JSON.stringify([routeKey(r),r.startTime??""])).filter(r=>!completed.has(r.id));
  }
  if(!state.profile&&incoming.profile) state.profile=incoming.profile;
  if(state.paycheck===undefined&&incoming.paycheck) state.paycheck=incoming.paycheck;

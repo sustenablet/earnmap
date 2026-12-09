@@ -178,6 +178,7 @@ function dropUnusedPresets(s){
  &&!s.tx.some(t=>t.account===a.id||t.to===a.id)));
  return {...s,accounts,flex:accounts.some(a=>a.id===s.flex)?s.flex:null};
 }
+const validStartTime=t=>typeof t==="string"&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
 const oldRoute=r=>r&&safeId(r.id)&&okDate(r.date)&&isInt(r.pay,0)&&typeof r.minutes==="number"&&r.minutes>0&&r.minutes<=1440;
 const oldPlan=p=>p&&safeId(p.id)&&okDate(p.date)&&named(p.source)&&isInt(p.amount,1)&&isList(p.parts,a=>a&&named(a.name)&&isInt(a.amount,0)&&typeof a.done==="boolean",12);
 function migrate(v){if(!v||!isList(v.routes,oldRoute)||!unique(v.routes)||!isList(v.paydays,oldPlan)||!unique(v.paydays))throw Error("Backup is not valid.");return {...base(),routes:v.routes.map(r=>({id:r.id,date:r.date,pay:r.pay,minutes:r.minutes,account:null,...(typeof r.miles==="number"?{miles:r.miles}:{}),...(isInt(r.cost,0)?{cost:r.cost}:{})})),legacy:v.paydays,preset:Array.isArray(v.split)?v.split.filter(p=>p&&named(p.name)&&isInt(p.percent,1,100)).map(p=>({name:p.name,percent:p.percent})):[]}}
@@ -190,7 +191,7 @@ function valid(d){if(d?.version!==2||!validPaycheck(d.paycheck)||!validProfile(d
  const scheduledIds=new Set(Array.isArray(d.scheduled)?d.scheduled.map(x=>x?.id):[]);
  const ids=new Set(d.accounts.map(a=>a.id)), has=id=>ids.has(id), record=o=>o&&safeId(o.id)&&okDate(o.date);
  return (d.flex===null||has(d.flex))&&isList(d.routes,r=>oldRoute(r)&&(r.account===null||has(r.account)))&&unique(d.routes)
- &&(d.scheduled===undefined||(isList(d.scheduled,r=>oldRoute(r)&&r.account===undefined,1500)&&unique(d.scheduled)&&!d.routes.some(r=>scheduledIds.has(r.id))))
+ &&(d.scheduled===undefined||(isList(d.scheduled,r=>oldRoute(r)&&r.account===undefined&&(r.startTime===undefined||validStartTime(r.startTime)),1500)&&unique(d.scheduled)&&!d.routes.some(r=>scheduledIds.has(r.id))))
  &&isList(d.plans,p=>record(p)&&named(p.source)&&(p.recordedOnSave===undefined||(p.recordedOnSave===true&&p.kind==="flex"&&Array.isArray(p.parts)&&p.parts.every(a=>a&&okDate(a.moved))))&&(p.direct===undefined||(p.direct===true&&p.kind==="income"&&Array.isArray(p.parts)&&p.parts.length>0&&p.parts.every(a=>a&&a.moved===p.date)&&p.parts.reduce((n,a)=>n+a.amount,0)<p.amount))&&has(p.from)&&["income","flex"].includes(p.kind)&&isInt(p.amount,1)&&isList(p.parts,a=>a&&has(a.to)&&a.to!==p.from&&isInt(a.amount,1)&&(a.moved===null||okDate(a.moved)),100)&&new Set(p.parts.map(a=>a.to)).size===p.parts.length&&p.parts.reduce((n,a)=>n+a.amount,0)<=p.amount)&&unique(d.plans)
  &&isList(d.tx,t=>record(t)&&named(t.label)&&has(t.account)&&isInt(t.amount)&&(t.to===null||has(t.to)&&t.to!==t.account&&t.amount>0)&&(t.bill===null||safeId(t.bill))&&(t.occ===undefined||safeId(t.bill)&&okDate(t.occ))&&(t.type===undefined||["adjustment","spending","bill","transfer"].includes(t.type)))&&unique(d.tx)
  &&isList(d.bills,b=>record(b)&&named(b.name)&&isInt(b.amount,1)&&(b.repeat===undefined||["once","monthly"].includes(b.repeat)))&&unique(d.bills)

@@ -521,3 +521,12 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .scheduled-summary span{font-size:13px;color:#606257}
 .projection-entries button.item{display:flex;padding:8px 0}
 .projection-entries button.item .itemcopy{display:block;padding:0}
+
+.block-checkin{background:#f6f7f3;display:grid;gap:12px;padding:14px}
+.block-checkin h2{font-size:17px;margin:0 0 5px}
+.block-checkin small{font-size:12px;color:#555c52}
+.checkin-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.checkin-actions button{font:inherit;font-size:13px;font-weight:650;min-height:46px;border:1px solid transparent;border-radius:12px;padding:7px 3px}
+.checkin-actions button span{font-size:18px;line-height:1;vertical-align:-1px;margin-right:3px}
+.checkin-no{background:#fceceb;color:#8e2729}
+.checkin-yes{background:#e4efe3;color:#21552d}
