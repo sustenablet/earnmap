@@ -435,8 +435,11 @@ function routesOptions(){
  const options=(pairs,key,act)=>pairs.map(([id,name])=>'<button type="button" class="secondary route-option" aria-pressed="'+(id===key)+'" data-act="'+act+'" data-id="'+id+'"><span>'+name+'</span><span aria-hidden="true">'+(id===key?"✓":"")+'</span></button>').join("");
  open("Block options",'<div class="stack route-options"><h3>Show blocks</h3>'+options(Object.entries(routeFilterLabels),routeFilter,"route-filter")+'<h3>View</h3>'+options(views,routeHistoryView,"route-history-view")+'</div>');
 }
-function scheduledMetrics(rows){
- return rows.length?'<div class="route-scheduled-stats"><b>Scheduled</b><span>'+m(sum(rows,r=>r.pay))+' expected · '+hours(sum(rows,r=>r.minutes))+' · '+rows.length+' '+(rows.length===1?"block":"blocks")+'</span></div>':"";
+function scheduledMetrics(rows,compact=false){
+ if(!rows.length)return "";
+ const pay=m(sum(rows,r=>r.pay));
+ const summary=compact?"Total est. "+pay:pay+' expected · '+hours(sum(rows,r=>r.minutes))+' · '+rows.length+' '+(rows.length===1?"block":"blocks");
+ return '<div class="route-scheduled-stats"><b>Scheduled</b><span>'+summary+'</span></div>';
 }
 let routeHistoryRange="", routeHistoryOpen=new Set();
 function routeDayGroups(rows,rangeKey){
@@ -477,7 +480,7 @@ function weekContents(){
  const hourly=minutes>0?m(pay*60/minutes)+"/hr":"—";
  return section(weekTitle(),'<small aria-live="polite">'+shortDate(start)+' – '+shortDate(end)+'</small>')+
   '<div class="routes-week-card"><dl class="routes-metrics"><div><dt>Pay</dt><dd>'+m(pay)+'</dd></div><div><dt>Hours</dt><dd>'+hours(minutes)+'</dd></div><div><dt>Blocks</dt><dd>'+weekly.length+'</dd></div></dl>'+
-  scheduledMetrics(scheduled)+routeWeekChart(start,d,weekly,scheduled)+'<div class="route-week-footer"><div class="route-week-rate"><small>Avg hourly pay</small><strong>'+hourly+'</strong></div>'+button('View week details <span aria-hidden="true">›</span>',"route-week-details","route-week-details")+'</div></div>';
+  scheduledMetrics(scheduled,true)+routeWeekChart(start,d,weekly,scheduled)+'<div class="route-week-footer"><div class="route-week-rate"><small>Avg hourly pay</small><strong>'+hourly+'</strong></div>'+button('View week details <span aria-hidden="true">›</span>',"route-week-details","route-week-details")+'</div></div>';
 }
 function bindRouteWeek(){
  const week=view.querySelector(".routes-week");if(!week)return;

@@ -19,9 +19,11 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
   await p.locator("nav #routes").click();
   const week=p.getByRole("region",{name:"This week",exact:true});
   assert.equal(await week.locator(".routes-metrics dd").first().innerText(),"$38.00");
-  assert.match(await week.locator(".route-scheduled-stats").innerText(),/\$116\.00 expected · 4 h · 2 blocks/);
+  assert.equal(await week.locator(".route-scheduled-stats span").innerText(),"Total est. $116.00");
   assert.match(await week.locator(".route-chart-label").allTextContents().then(labels=>labels.join(" ")),/Fri: \$0\.00 earned, \$75\.00 expected/);
-  await btn("History").click();await options();
+  await btn("History").click();
+  assert.match(await p.locator(".routes-history-controls .route-scheduled-stats").innerText(),/expected/);
+  await options();
   assert.equal(await btn("All blocks",d).getAttribute("aria-pressed"),"true");
   assert.equal(await btn("Agenda view",d).count(),0);
   await btn("Upcoming",d).click();
