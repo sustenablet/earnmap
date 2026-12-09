@@ -30,7 +30,7 @@ function valid(d){if(d?.version!==2||!validPaycheck(d.paycheck)||!validProfile(d
  &&isList(d.tx,t=>record(t)&&named(t.label)&&has(t.account)&&isInt(t.amount)&&(t.to===null||has(t.to)&&t.to!==t.account&&t.amount>0)&&(t.bill===null||safeId(t.bill))&&(t.occ===undefined||safeId(t.bill)&&okDate(t.occ))&&(t.type===undefined||["adjustment","spending","bill","transfer"].includes(t.type)))&&unique(d.tx)
  &&isList(d.bills,b=>record(b)&&named(b.name)&&isInt(b.amount,1)&&(b.repeat===undefined||["once","monthly"].includes(b.repeat)))&&unique(d.bills)
  &&isList(d.legacy,oldPlan)&&unique(d.legacy)&&isList(d.preset,p=>p&&named(p.name)&&isInt(p.percent,1,100),12);}
-let accountReturn={page:"accounts",y:0}, dialogFocus=null, reloadPending=false, currentBalance="", monthOpen=false, monthOffset=0, monthBack="budget", reportView="overview", reportPeriod="week", reportOffset=0, reportScroll=NaN, reportSpendOpen=false;let data=base(), readError=false, page="home",focusAccount="",routeMode="recent",period="week",offset=0,timer;
+let accountReturn={page:"accounts",y:0}, dialogFocus=null, reloadPending=false, currentBalance="", monthOpen=false, monthOffset=0, monthBack="budget", reportView="overview", reportPeriod="week", reportOffset=0, projectionOffset=0, reportScroll=NaN, reportSpendOpen=false;let data=base(), readError=false, page="home",focusAccount="",routeMode="recent",period="week",offset=0,timer;
 try{const raw=localStorage.getItem(key);if(raw){const s=JSON.parse(raw);if(!valid(s))throw Error();data=dropUnusedPresets(s)}else{const old=localStorage.getItem(oldKey);if(old)data=migrate(JSON.parse(old))}}catch{readError=true}
 const ac=id=>data.accounts.find(a=>a.id===id), label=id=>ac(id)?.name??"Account", displayName=id=>esc(label(id));
 const sum=(rows,fn)=>rows.reduce((s,x)=>s+fn(x),0), remaining=p=>sum(p.parts,x=>x.moved?0:x.amount);
@@ -625,18 +625,57 @@ function incomeDonut(z){
  return '<section class="income-donut" aria-labelledby="income-breakdown-title"><h2 id="income-breakdown-title">Income breakdown</h2><div class="income-donut-plot"><svg viewBox="0 0 150 150" aria-hidden="true"><circle class="income-donut-track" cx="75" cy="75" r="60"/>'+arcs+'</svg><div class="income-donut-center"><span>Total income</span><b>'+m(total)+'</b></div></div><div class="income-donut-legend">'+legend+'</div></section>';
 }
 
+// Read-only forecast: recorded cash flow and scheduled occurrences stay separate.
+function analyticsProjection(bounds, asOf=today()){
+ const {a,b}=bounds, actual=cashFlow(a,b,asOf<b?asOf:b);
+ const expected=[], due=[], p=data.paycheck;
+ if(p){
+  const confirmed=new Set(data.plans.filter(x=>x.kind==="income"&&x.date<=asOf).map(x=>x.id));
+  for(let i=Math.max(0,paycheckIndex(p,shiftDate(a,-1))+1);;i++){
+   const when=paycheckOccurrence(p,i);
+   if(!when||when>b)break;
+   if(!confirmed.has(paycheckId(p,when)))expected.push({label:p.name,date:when,amount:p.estimate});
+  }
+ }
+ for(const bill of data.bills){
+  const paid=paymentsFor(bill);
+  const add=when=>{if(when&&when>=a&&when<=b&&!paid.has(when))due.push({label:bill.name,date:when,amount:bill.amount});};
+  if(bill.repeat!=="monthly")add(bill.date);
+  else for(let i=Math.max(0,monthsFrom(bill.date,a));i<=monthsFrom(bill.date,b);i++)add(occurrenceAt(bill,i));
+ }
+ due.sort((x,y)=>x.date.localeCompare(y.date));
+ const received=sum(actual.incoming,x=>x.amount), anticipated=sum(expected,x=>x.amount);
+ const paid=sum(actual.bill,x=>x.amount), outstanding=sum(due,x=>x.amount);
+ const income=received+anticipated;
+ return {received,anticipated,paid,outstanding,income,afterBills:income-paid-outstanding,expected,due};
+}
+function projectionCard(isIncome){
+ const bounds=reportBounds(projectionOffset), z=analyticsProjection(bounds);
+ const periodName=reportPeriods.find(([id])=>id===reportPeriod)?.[1]?.toLowerCase()??"week";
+ const row=(label,value)=>'<div><dt>'+label+'</dt><dd>'+m(value)+'</dd></div>';
+ const entries=(name,rows)=>rows.length?'<div class="projection-entries"><h3>'+name+'</h3>'+rows.map(x=>'<div><span>'+esc(x.label)+'<small>'+shortDate(x.date)+(x.date<today()?(name==="Unpaid bills"?" · Overdue":" · Unconfirmed"):"")+'</small></span><b>'+m(x.amount)+'</b></div>').join("")+'</div>':"";
+ const controls='<div class="projection-nav"><button type="button" class="secondary" aria-label="Previous projection '+periodName+'" data-act="report-projection" data-id="-1" '+(projectionOffset===0?"disabled":"")+'>‹</button><span>'+esc(projectionOffset===0?"This "+periodName:projectionOffset===1?"Next "+periodName:reportRange(bounds))+'</span><button type="button" class="secondary" aria-label="Next projection '+periodName+'" data-act="report-projection" data-id="1" '+(projectionOffset===12?"disabled":"")+'>›</button></div>';
+ const detail=entries("Expected paychecks",z.expected)+(isIncome?"":entries("Unpaid bills",z.due));
+ return '<section class="report-projection panel" aria-labelledby="projection-title"><div class="projection-head"><h2 id="projection-title">Projection</h2>'+controls+'</div>'+
+ '<div class="projection-range">'+esc(reportRange(bounds))+'</div>'+
+ '<div class="projection-total"><small>'+(isIncome?"Projected income":"Projected after bills")+'</small><strong>'+m(isIncome?z.income:z.afterBills)+'</strong></div>'+
+ '<dl class="projection-rows">'+row("Received so far",z.received)+row("Expected paychecks",z.anticipated)+(isIncome?"":row("Bills already paid",z.paid)+row("Unpaid bills",z.outstanding))+'</dl>'+
+ (detail?'<details><summary>View breakdown</summary>'+detail+'</details>':"")+
+ '<p class="projection-note">'+(isIncome?"Flex counts when logged. Estimates don’t change balances.":"Before other spending. This is not an account balance.")+'</p>'+
+ (!data.paycheck?button("Set up a paycheck","paycheck-setup","smallaction"):"")+'</section>';
+}
 function analytics(){
  const columns=Array.from({length:18},(_,i)=>{const step=i-17,c=reportData(step);return {...c,step,up:sum(c.incoming,x=>x.amount),down:sum(c.outgoing,x=>x.amount)}});
  const z=columns[reportOffset+17], isIncome=reportView==="income",compare=reportOffset===0?reportCompare(z):null;
  const delta=compare?z.net-compare.net:0;
  const periodText=reportRange(z)+(reportOffset===0?" · to date":"");
  const header=heading("Analytics")+'<div class="report-top" role="group" aria-label="Analytics views">'+[["overview","Overview"],["income","Income"]].map(([key,title])=>'<button type="button" aria-pressed="'+(key===reportView)+'" data-act="report-view" data-id="'+key+'">'+title+'</button>').join("")+'</div>'+
- '<div class="report-periods" role="group" aria-label="Reporting interval">'+reportPeriods.map(([key,title])=>'<button type="button" aria-pressed="'+(key===reportPeriod)+'" data-act="report-period" data-id="'+key+'">'+title+'</button>').join("")+'</div>'+rail(columns)+'<div class="report-range">'+esc(periodText)+'</div>';
- if(isIncome)return header+incomeDonut(z)+'<div class="report-group">'+rRow("Total Income",m(z.up),"report-detail","incoming","income")+rRow("Amazon Flex",m(sum(z.flex,x=>x.amount)),"report-detail","flex","income")+rRow("Other Income",m(sum(z.other,x=>x.amount)),"report-detail","other","income")+'</div>'+reportFlex(z);
+ '<div class="report-periods" role="group" aria-label="Reporting interval">'+reportPeriods.map(([key,title])=>'<button type="button" aria-pressed="'+(key===reportPeriod)+'" data-act="report-period" data-id="'+key+'">'+title+'</button>').join("")+'</div>'+(isIncome?'':rail(columns))+'<div class="report-range">'+esc(periodText)+'</div>';
+ if(isIncome)return header+projectionCard(true)+incomeDonut(z)+'<div class="report-group">'+rRow("Total Income",m(z.up),"report-detail","incoming","income")+rRow("Amazon Flex",m(sum(z.flex,x=>x.amount)),"report-detail","flex","income")+rRow("Other Income",m(sum(z.other,x=>x.amount)),"report-detail","other","income")+'</div>'+reportFlex(z);
  const breakdown=reportSpendOpen?'<div class="report-inner">'+rRow("Bills paid",m(sum(z.bill,x=>x.amount)),"report-detail","bill","spend")+rRow("Other spending",m(sum(z.spending,x=>x.amount)),"report-detail","spending","spend")+'</div>':"";
  return header+'<div class="report-group">'+rRow("Income",m(z.up),"report-view","income","income")+rRow("Total Spend",m(z.down),"report-spend","","spend","",reportSpendOpen?"⌃":"⌄")+breakdown+
  rRow("Net Income",signed(z.net),"report-detail","net","net",compare&&compare.incoming.length+compare.outgoing.length?signed(delta)+" vs prior period to date":"","ⓘ")+
- '<div class="report-budget-link">'+rRow("Open Budget","","budget","","budget","Bills and distributions")+'</div></div>'+reportAccounts(z)+reportBillOverview(z)+reportFlex(z);
+ '<div class="report-budget-link">'+rRow("Open Budget","","budget","","budget","Bills and distributions")+'</div></div>'+projectionCard(false)+reportAccounts(z)+reportBillOverview(z)+reportFlex(z);
 }
 function reportDetails(id){
  const z=reportData(reportOffset);
@@ -655,7 +694,8 @@ function reportDetails(id){
 function reportAction(a,id){
  const r=$("report-rail");if(r)reportScroll=r.scrollLeft;
  if(a==="report-detail"){reportDetails(id);return}
- if(a==="report-period"&&reportPeriods.some(x=>x[0]===id)){reportPeriod=id;reportOffset=0;reportScroll=NaN;}
+ if(a==="report-period"&&reportPeriods.some(x=>x[0]===id)){reportPeriod=id;reportOffset=0;projectionOffset=0;reportScroll=NaN;}
+ else if(a==="report-projection"){if(!["-1","1"].includes(id))return;const next=projectionOffset+Number(id);if(next<0||next>12)return;projectionOffset=next;}
  else if(a==="report-view"&&["income","overview"].includes(id))reportView=id;
  else if(a==="report-select"){const n=Number(id);if(Number.isInteger(n)&&n>=-17&&n<=0)reportOffset=n;else return}
  else if(a==="report-spend")reportSpendOpen=!reportSpendOpen;
