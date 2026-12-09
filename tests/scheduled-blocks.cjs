@@ -31,6 +31,8 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
    await d.getByLabel("Block date").fill(date);await d.getByLabel("Start time").fill("10:00");await d.getByLabel("Expected pay").fill(pay);
    await d.getByRole("spinbutton",{name:"Scheduled hours",exact:true}).press("ArrowDown");
    await quarters("Scheduled minutes");
+   const cents=Number(pay);
+   assert.equal(await d.locator("#block-rate").innerText(),"$"+(cents/125).toFixed(2)+"/hr");
    await press("Save schedule");await d.waitFor({state:"hidden"});
   };
   await tab("routes");
@@ -41,6 +43,7 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
   await add("2026-12-11","9200");
   await upcoming.getByRole("button",{name:/Dec 11/}).click();
   assert.equal(await d.getByRole("button",{name:"Log as completed"}).count(),0);
+  assert.match(await d.locator(".scheduled-summary").innerText(),/Estimated hourly pay · \$73\.60\/hr/);
   await press("Edit schedule");await d.getByLabel("Expected pay").fill("9500");await press("Save schedule");
   await add("2026-12-14","5000");
   await upcoming.getByRole("button",{name:/Dec 14/}).click();await press("Cancel scheduled block");await press("Cancel block");
@@ -55,6 +58,12 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
   await day("2026-12-11");await tab("routes");await upcoming.getByRole("button",{name:/Dec 11/}).click();
   await press("Log as completed");await d.getByLabel("Pay",{exact:true}).fill("9000");await press("Save block");await d.waitFor({state:"hidden"});
   assert.equal(await upcoming.getByRole("button").count(),0);
+  await page.getByRole("button",{name:"History",exact:true}).click();
+  await page.getByRole("region",{name:"Selected period"}).getByRole("button",{name:/Route #1/}).click();
+  assert.equal(await d.locator("#block-rate").innerText(),"$72.00/hr");
+  await d.getByRole("spinbutton",{name:"Minutes worked",exact:true}).press("ArrowDown");
+  assert.equal(await d.locator("#block-rate").innerText(),"$60.00/hr");
+  await press("Close");
   await tab("home");assert.equal(await page.locator(".bankbalance").first().innerText(),"$190.00");
   await tab("analytics");await overviewIncome();assert.equal(await total.innerText(),"$90.00");
   assert.match(await card.locator(".projection-rows").innerText(),/Scheduled Flex\s+\$0\.00/);

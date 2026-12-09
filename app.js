@@ -523,9 +523,10 @@ function upcomingRoutes(){
  return '<section class="routes-upcoming" aria-label="Upcoming blocks">'+section("Upcoming blocks")+
   (rows.length?'<div class="panel">'+rows.map(r=>item(shortDate(r.date),scheduledTime(r)+hours(r.minutes)+(r.date<today()?" · Not logged":" · Scheduled"),m(r.pay),"scheduled-block",r.id,"◷")).join("")+'</div>':nothing("No scheduled blocks"))+'</section>';
 }
+const blockRate=(pay,minutes)=>Number.isFinite(pay)&&minutes>0?m(pay*60/minutes)+"/hr":"—";
 function scheduledBlock(id){
  const r=(data.scheduled??[]).find(x=>x.id===id);if(!r)return;
- open("Scheduled block",'<div class="scheduled-summary"><strong>'+m(r.pay)+'</strong><span>'+display(r.date)+' · '+scheduledTime(r)+hours(r.minutes)+'</span></div><div class="stack">'+
+ open("Scheduled block",'<div class="scheduled-summary"><strong>'+m(r.pay)+'</strong><span>'+display(r.date)+' · '+scheduledTime(r)+hours(r.minutes)+'</span><span>Estimated hourly pay · '+blockRate(r.pay,r.minutes)+'</span></div><div class="stack">'+
   (r.date<=today()?button("Log as completed","complete-block","primary",id):"")+
   button("Edit schedule","edit-scheduled","secondary",id)+button("Cancel scheduled block","cancel-scheduled","screen-btn danger",id)+'</div>');
 }
@@ -800,7 +801,7 @@ function durationDrum(label,values){
  return '<div class="duration-drum" role="spinbutton" tabindex="0" aria-label="'+label+'" aria-valuemin="'+values[0]+'" aria-valuemax="'+values.at(-1)+'">'+
   values.map(v=>'<div aria-hidden="true" data-value="'+v+'">'+Number(v.toFixed(6))+'</div>').join("")+'</div>';
 }
-function bindDrum(drum,initial){
+function bindDrum(drum,initial,onChange=()=>{}){
  const rows=Array.from(drum.children),step=rows[0].offsetHeight;
  const index=()=>Math.max(0,Math.min(rows.length-1,Math.round(drum.scrollTop/step)));
  const choose=i=>{drum.scrollTop=Math.max(0,Math.min(rows.length-1,i))*step;update()};
@@ -808,6 +809,7 @@ function bindDrum(drum,initial){
  function update(){
   const row=rows[index()];previous?.classList.remove("picked");row.classList.add("picked");previous=row;
   drum.setAttribute("aria-valuenow",row.dataset.value);
+  onChange();
  }
  drum.onscroll=update;
  drum.onclick=e=>{const i=rows.indexOf(e.target);if(i>=0)choose(i)};
@@ -839,7 +841,8 @@ function routeForm(id,mode="actual"){
  const fields=(scheduling||completing?dateIn("Block date",scheduled?.date??today()):"")+(scheduling?input("startTime","Start time",{type:"time",value:scheduled?.startTime}):"")+payField+duration;
  const title=scheduling?(scheduled?"Edit scheduled block":"Schedule block"):completing?"Log completed block":r?"Edit block":"Log a block";
  const note=scheduling?"Included in Projection until logged. Does not change balances.":dest?"Adds to "+displayName(dest):"Previous block · Does not change balances";
- form(title,fields+'<p class="note">'+note+'</p>'+del,scheduling?"Save schedule":r?"Save changes":"Save block",f=>{
+ const rate=scheduling||prior?'<p class="note">'+(scheduling?"Estimated hourly pay":"Hourly pay")+' · <output id="block-rate">'+(prior?blockRate(prior.pay,prior.minutes):"—")+'</output></p>':"";
+ form(title,fields+rate+'<p class="note">'+note+'</p>'+del,scheduling?"Save schedule":r?"Save changes":"Save block",f=>{
   const pay=Number(f.get("pay").replace(/[^0-9]/g,"")), minutes=readHours()*60+readMinutes();
   if(!f.get("pay")||!isInt(pay,0))throw Error("Enter a valid block payment.");
   if(!(minutes>0&&minutes<=1440))throw Error("Choose a duration greater than zero and up to 24 hours.");
@@ -858,13 +861,20 @@ function routeForm(id,mode="actual"){
  });
  const editor=$("editor"), payInput=editor.elements.pay;
  const drums=editor.querySelectorAll(".duration-drum");
- const readHours=bindDrum(drums[0],initialHour), readMinutes=bindDrum(drums[1],initialMinute);
+ const rateOutput=$("block-rate");
+ let readHours,readMinutes;
+ const refreshRate=()=>{
+  if(rateOutput&&readHours&&readMinutes)rateOutput.value=blockRate(payInput.value?Number(payInput.value.replace(/[^0-9]/g,"")):NaN,readHours()*60+readMinutes());
+ };
+ readHours=bindDrum(drums[0],initialHour,refreshRate);
+ readMinutes=bindDrum(drums[1],initialMinute,refreshRate);
  let last=payInput.value;
  payInput.oninput=()=>{
   const digits=payInput.value.replace(/[^0-9]/g,"");
   payInput.value=!digits?"":isInt(Number(digits),0)?m(Number(digits)):last;
   last=payInput.value;
   payInput.setSelectionRange(last.length,last.length);
+  refreshRate();
  };
  payInput.onpaste=e=>{
   const text=e.clipboardData?.getData("text").trim();
@@ -873,7 +883,7 @@ function routeForm(id,mode="actual"){
   if(formatted){
    e.preventDefault();
    const cents=Number(formatted[1])*100+Number(formatted[2].padEnd(2,"0"));
-   if(isInt(cents,0))payInput.value=last=m(cents);
+   if(isInt(cents,0)){payInput.value=last=m(cents);refreshRate();}
   }
  };
 }
