@@ -665,15 +665,59 @@ function textVal(f,k){const t=String(f.get(k)??"").trim();if(!named(t))throw Err
 function moneyVal(f,k,min=1){const s=f.get(k),n=cash(s);if(s===null||s===""||!isInt(n,min))throw Error("Enter a valid amount.");return n}
 function accountVal(f,k){const id=f.get(k);if(!ac(id))throw Error("Choose an account.");return id}
 function approve(title,copy,cta,run){open(title,'<p class="note">'+copy+'</p><button id="confirm" class="primary">'+cta+'</button>');$("confirm").onclick=()=>{try{if(run())sheet.close()}catch(e){flash(e.message)}}}
+function blockPayFields(route){
+ const dollars=route?Math.floor(route.pay/100):"", cents=route?String(route.pay%100).padStart(2,"0"):"";
+ return '<fieldset class="block-fields"><legend>Pay</legend><output id="block-pay-total" class="block-pay-total" for="block-dollars block-cents">'+m(route?.pay??0)+'</output>'+
+  '<div class="block-pay-inputs"><label>Dollars<input id="block-dollars" name="dollars" aria-label="Pay in dollars" inputmode="numeric" pattern="[0-9]+" maxlength="9" placeholder="0" value="'+dollars+'" required></label>'+
+  '<label>Cents <small>(optional)</small><input id="block-cents" name="cents" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" placeholder="00" value="'+cents+'"></label></div></fieldset>';
+}
+function blockDurationFields(route){
+ const total=route?.minutes, hour=total==null?"":String(Math.floor(total/60));
+ const remainder=total==null?0:total-Math.floor(total/60)*60;
+ const minutes=Array.from({length:60},(_,i)=>i);
+ if(!minutes.includes(remainder))minutes.push(remainder);
+ const presets=[[60,"1 h"],[90,"1 h 30"],[120,"2 h"],[180,"3 h"]];
+ return '<fieldset class="block-fields"><legend>Time worked</legend><div class="block-presets">'+
+  presets.map(([value,label])=>'<button type="button" data-duration="'+value+'" aria-pressed="'+(total===value)+'">'+label+'</button>').join("")+
+  '</div><div class="block-duration">'+select("blockHours","Hours",[["","Choose"],...Array.from({length:25},(_,i)=>[String(i),String(i)])],hour)+
+  select("blockMinutes","Minutes",minutes.map(n=>[String(n),String(Number(n.toFixed(6))).padStart(2,"0")]),String(remainder))+'</div></fieldset>';
+}
 function routeForm(id){
  const r=data.routes.find(r=>r.id===id);if(!r&&!ac(data.flex)){if(!data.accounts.length)return accountForm(()=>flexForm(()=>routeForm()));return flexForm(()=>routeForm());}const dest=r?r.account:data.flex;
  const del=r?button("Delete block","delete-route","danger",r.id):"";
- form(r?"Edit block":"Log a block",amountIn("Pay ($)",{min:"0",value:r?r.pay/100:""})+input("hours","Hours worked",{type:"number",min:".01",max:"24",step:".01",value:r?Number((r.minutes/60).toFixed(2)):""})+'<p class="note">'+(dest?'Adds to '+displayName(dest):'Previous block · Does not change balances')+'</p>'+del,r?"Save changes":"Save block",f=>{
-  const pay=moneyVal(f,"amount",0),h=Number(f.get("hours"));if(!(h>0&&h<=24))throw Error("Enter hours between 0.01 and 24.");
-  const next={...data,routes:r?data.routes.map(x=>x.id===r.id?{...x,pay,minutes:Math.round(h*6000)/100}:x):[...data.routes,{id:uuid(),date:today(),pay,minutes:Math.round(h*6000)/100,account:dest}]};
+ form(r?"Edit block":"Log a block",blockPayFields(r)+blockDurationFields(r)+'<p class="note">'+(dest?'Adds to '+displayName(dest):'Previous block · Does not change balances')+'</p>'+del,r?"Save changes":"Save block",f=>{
+  const dollars=f.get("dollars"), cents=f.get("cents"), pay=Number(dollars)*100+Number(cents);
+  if(!/^[0-9]+$/.test(dollars)||!/^[0-9]{0,2}$/.test(cents)||!isInt(pay,0))throw Error("Enter a valid block payment.");
+  const h=f.get("blockHours"), mins=Number(f.get("blockMinutes")), minutes=Number(h)*60+mins;
+  if(h===""||!(minutes>0&&minutes<=1440))throw Error("Choose a duration greater than zero and up to 24 hours.");
+  const next={...data,routes:r?data.routes.map(x=>x.id===r.id?{...x,pay,minutes}:x):[...data.routes,{id:uuid(),date:today(),pay,minutes,account:dest}]};
   if(dest&&unplanned(dest,next)<0)throw Error("Adjust the Flex distribution before lowering this block’s pay.");
   return save(next,"Block saved");
  });
+ const editor=$("editor"), fields=editor.elements, presets=editor.querySelectorAll("[data-duration]");
+ function updateDuration(){
+  const hours=fields.blockHours.value, fixed=hours==="24";
+  if(fixed)fields.blockMinutes.value="0";
+  for(const option of fields.blockMinutes.options)option.disabled=fixed&&option.value!=="0";
+  for(const btn of presets)btn.setAttribute("aria-pressed",String(hours!==""&&Number(btn.dataset.duration)===Number(hours)*60+Number(fields.blockMinutes.value)));
+ }
+ for(const btn of presets)btn.onclick=()=>{
+  const n=Number(btn.dataset.duration);
+  fields.blockHours.value=String(Math.floor(n/60));fields.blockMinutes.value=String(n%60);updateDuration();
+ };
+ fields.blockHours.onchange=updateDuration;
+ fields.blockMinutes.onchange=()=>{if(fields.blockHours.value==="")fields.blockHours.value="0";updateDuration()};
+ const updatePay=()=>{
+  const d=fields.dollars.value,c=fields.cents.value;
+  $("block-pay-total").textContent=/^[0-9]*$/.test(d)&&/^[0-9]{0,2}$/.test(c)?m(Number(d)*100+Number(c)):"—";
+ };
+ fields.dollars.oninput=updatePay;fields.cents.oninput=updatePay;
+ fields.cents.onblur=()=>{if(/^[0-9]$/.test(fields.cents.value))fields.cents.value=fields.cents.value.padStart(2,"0")};
+ fields.dollars.onpaste=e=>{
+  const pasted=e.clipboardData?.getData("text").trim().match(/^\$?([0-9]{1,9})[.,]([0-9]{1,2})$/);
+  if(pasted){e.preventDefault();fields.dollars.value=pasted[1];fields.cents.value=pasted[2].padEnd(2,"0");updatePay()}
+ };
+ updatePay();updateDuration();
 }
 function accountForm(after){
  form("Add account",input("name","Account name")+select("type","Type",[["","Choose a type"],...types.map(t=>[t,t])],"")+amountIn("Current balance ($)",{min:"-100000000"}),"Add account",f=>{
