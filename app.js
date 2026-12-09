@@ -415,8 +415,8 @@ function routeDayGroups(rows,rangeKey){
   return '<details class="route-day" data-route-day="'+d+'"'+(routeHistoryOpen.has(d)?" open":"")+'><summary><span><b>'+esc(day)+'</b><small>'+blocks.length+' '+(blocks.length===1?"block":"blocks")+' · '+work+'</small></span><b class="route-day-pay">'+total+'</b><span class="route-day-chevron" aria-hidden="true">'+icon("m7 10 5 5 5-5")+'</span></summary><div class="route-day-entries">'+entries+'</div></details>';
  }).join("");
 }
-function routeWeekCompare(weekly,d){
- const [a]=dates("week",-1), latest=shiftDate(d,-7), previous=inRange(a,latest);
+function routeWeekCompare(weekly,start,d){
+ const a=shiftDate(start,-7), latest=shiftDate(d,-7), previous=inRange(a,latest);
  const payWas=sum(previous,r=>r.pay), hoursWas=sum(previous,r=>r.minutes);
  const payDelta=sum(weekly,r=>r.pay)-payWas, delta=sum(weekly,r=>r.minutes)-hoursWas;
  const roundedMinutes=Math.round(Math.abs(delta)*100/60)*60/100;
@@ -432,26 +432,56 @@ function routeWeekChart(start,todayDate,weekly){
   return {day,pay:sum(weekly.filter(r=>r.date===day),r=>r.pay)};
  });
  const peak=Math.max(1,...days.map(x=>x.pay));
- return '<ul class="route-week-chart" aria-label="Daily pay this week">'+days.map(({day,pay})=>{
+ return '<ul class="route-week-chart" aria-label="Daily pay for selected week">'+days.map(({day,pay})=>{
   const name=new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"short"});
   const amount=m(pay), description=name+": "+(day>todayDate?"upcoming":amount);
   return '<li'+(day===todayDate?' class="is-today" aria-current="date"':'')+'><span class="route-chart-label">'+description+'</span><div class="route-chart-track" aria-hidden="true"><i style="--fill:'+Math.max(0,pay/peak*100)+'%"></i></div><b aria-hidden="true">'+name+'</b></li>';
  }).join("")+'</ul>';
 }
+let routeWeekOffset=0;
+function weekTitle(){return routeWeekOffset===0?"This week":routeWeekOffset===-1?"Last week":"Week of "+shortDate(dates("week",routeWeekOffset)[0])}
+function weekContents(){
+ const [start,end]=dates("week",routeWeekOffset), d=today(), through=routeWeekOffset===0?d:end, weekly=inRange(start,through);
+ return section(weekTitle(),'<small aria-live="polite">'+shortDate(start)+' – '+shortDate(end)+'</small>')+
+  '<div class="routes-week-card"><dl class="routes-metrics"><div><dt>Pay</dt><dd>'+m(sum(weekly,r=>r.pay))+'</dd></div><div><dt>Hours</dt><dd>'+hours(sum(weekly,r=>r.minutes))+'</dd></div><div><dt>Blocks</dt><dd>'+weekly.length+'</dd></div></dl>'+
+  routeWeekChart(start,d,weekly)+routeWeekCompare(weekly,start,through)+'</div>';
+}
+function bindRouteWeek(){
+ const week=view.querySelector(".routes-week");if(!week)return;
+ let gesture=null;
+ function move(step){
+  if(routeWeekOffset+step>0)return;
+  routeWeekOffset+=step;
+  week.setAttribute("aria-label",weekTitle());
+  week.innerHTML=weekContents();
+ }
+ week.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0){gesture=null;return}
+  gesture={id:e.pointerId,x:e.clientX,y:e.clientY};
+  week.setPointerCapture(e.pointerId);
+ };
+ week.onpointercancel=week.onlostpointercapture=()=>{gesture=null};
+ week.onpointerup=e=>{
+  if(!gesture||e.pointerId!==gesture.id)return;
+  const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;gesture=null;
+  if(Math.abs(dx)>=40&&Math.abs(dx)>Math.abs(dy)*1.5)move(dx>0?-1:1);
+ };
+ week.onkeydown=e=>{
+  if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();move(e.key==="ArrowLeft"?-1:1)}
+ };
+}
 function routes(){
  const history=routeMode==="history", next=history?"recent":"history";
  const title=heading("Routes",button(history?"Overview":"History","route-mode","title-action routes-switch",next));
  if(!history){
-  const d=today(), [start,end]=dates("week"), daily=inRange(d,d), weekly=inRange(start,d);
+  const d=today(), daily=inRange(d,d);
   const dayLabel=new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
   const entries=daily.slice().reverse().map((r,i)=>item("Route #"+(i+1),hours(r.minutes),m(r.pay),"route",r.id,"↗")).join("");
   return title+
    '<section class="routes-today" aria-label="Today"><div class="routes-today-top"><h2>Today’s earnings</h2><time datetime="'+d+'">'+dayLabel+'</time></div>'+
    '<div class="routes-pay">'+m(sum(daily,r=>r.pay))+'</div><div class="routes-today-hours">'+hours(sum(daily,r=>r.minutes))+' worked · '+daily.length+' '+(daily.length===1?"block":"blocks")+'</div>'+
    button("+ Log a block","route","primary routes-log")+'</section>'+
-   '<section class="routes-week" aria-label="This week">'+section("This week",'<small>'+shortDate(start)+' – '+shortDate(end)+'</small>')+
-   '<div class="routes-week-card"><dl class="routes-metrics"><div><dt>Pay</dt><dd>'+m(sum(weekly,r=>r.pay))+'</dd></div><div><dt>Hours</dt><dd>'+hours(sum(weekly,r=>r.minutes))+'</dd></div><div><dt>Blocks</dt><dd>'+weekly.length+'</dd></div></dl>'+
-   routeWeekChart(start,d,weekly)+routeWeekCompare(weekly,d)+'</div></section>'+
+   '<section class="routes-week" aria-label="'+weekTitle()+'" tabindex="0">'+weekContents()+'</section>'+
    '<section class="routes-blocks" aria-label="Today’s blocks">'+section("Today’s blocks")+
    (entries?'<div class="panel">'+entries+'</div>':nothing("No blocks logged today"))+'</section>';
  }
@@ -648,7 +678,7 @@ function accountScreen(){
  const a=ac(focusAccount);if(!a)return heading("Accounts",'<div class="accounttools">'+button("+ Add","newaccount","title-action")+'<button type="button" class="round-action" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 12h3m4 0h9M4 17h11m4 0h1"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button></div>')+accountsList(true)+'<div class="actions">'+button("Transfer","transfer")+button("Record spending","spend")+'</div>';
  const l=ledger(a.id);return button(accountReturn.page==="home"?"‹ Home":accountReturn.page==="analytics"?"‹ Analytics":"‹ All accounts","account-back","toplink")+heading(esc(a.name),button("Rename","rename-account","title-action",a.id))+'<section class="hero account-card"><div class="eyebrow">'+esc(a.type)+' balance</div><div class="big">'+balanceText(a.id)+'</div><small>'+(a.opening===null?"Starting balance not set":"Tracked balance")+'</small></section><div class="actions">'+button(a.opening===null?"Set balance":"Correct balance","balance","secondary",a.id)+(a.id===data.flex?'<span class="secondary deposit-tag"><i aria-hidden="true"></i>Flex deposit account</span>':button("Set for Flex","flexaccount","secondary",a.id))+'</div>'+section("Activity")+(l.length?'<div class="panel">'+l.map(t=>item(esc(t.label),display(t.date)+" · "+esc(t.meta),signed(t.amount),t.kind,t.id,t.amount<0?"−":"+")).join("")+'</div>':nothing("No activity yet"));
 }
-function render(){if(document.body.dataset.auth!=="unlocked")return;for(const id of Object.keys(titles)){const b=$(id);if(!b)continue;if(page===id||(page==="accounts"&&id===(accountReturn.page==="analytics"?"analytics":"home")))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}document.body.dataset.page=page;view.innerHTML=(readError?'<p class="error">Saved data couldn’t be loaded. Nothing will be overwritten.</p>':"")+(page==="budget"&&monthOpen?monthly():({home,routes,budget,analytics,accounts:accountScreen}[page])());if(page==="home"){captureDashboard();captureCarousel()}if(page==="budget"&&monthOpen)bindMonthSwipe();if(page==="analytics")bindReportChart();}
+function render(){if(document.body.dataset.auth!=="unlocked")return;for(const id of Object.keys(titles)){const b=$(id);if(!b)continue;if(page===id||(page==="accounts"&&id===(accountReturn.page==="analytics"?"analytics":"home")))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}document.body.dataset.page=page;view.innerHTML=(readError?'<p class="error">Saved data couldn’t be loaded. Nothing will be overwritten.</p>':"")+(page==="budget"&&monthOpen?monthly():({home,routes,budget,analytics,accounts:accountScreen}[page])());if(page==="home"){captureDashboard();captureCarousel()}if(page==="budget"&&monthOpen)bindMonthSwipe();if(page==="routes")bindRouteWeek();if(page==="analytics")bindReportChart();}
 function go(p,id=""){page=p;focusAccount=id;monthOpen=false;render();window.scrollTo(0,0)}
 function open(title,html){const wasOpen=sheet.open;if(!wasOpen)dialogFocus=document.activeElement;body.innerHTML='<div class="line"><h2 id="sheet-title">'+title+'</h2><button id="close" type="button" aria-label="Close">×</button></div>'+html;$("close").onclick=()=>sheet.close();if(!sheet.open){sheet.showModal();$("close").focus({preventScroll:true});}}
 function err(s){const el=$("formerror");if(el)el.textContent=s;else flash(s)}

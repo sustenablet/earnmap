@@ -484,3 +484,5 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .duration-drum::before,.duration-drum::after{content:"";display:block;height:var(--tick)}
 .duration-drum>div{height:var(--tick);line-height:var(--tick);scroll-snap-align:center;cursor:pointer}
 .duration-drum .picked{font-weight:750;color:var(--ink,#171714)}
+
+.routes-week { touch-action: pan-y pinch-zoom; user-select: none; }
