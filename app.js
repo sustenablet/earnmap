@@ -822,7 +822,7 @@ function budget(){
 }
 function accountScreen(){
  const a=ac(focusAccount);if(!a)return heading("Accounts",'<div class="accounttools">'+button("+ Add","newaccount","title-action")+'<button type="button" class="round-action" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 12h3m4 0h9M4 17h11m4 0h1"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button></div>')+accountsList(true)+'<div class="actions">'+button("Transfer","transfer")+button("Record spending","spend")+'</div>';
- const l=ledger(a.id);return button(accountReturn.page==="home"?"‹ Home":accountReturn.page==="analytics"?"‹ Analytics":"‹ All accounts","account-back","toplink")+heading(esc(a.name),button("Rename","rename-account","title-action",a.id))+'<section class="hero account-card"><div class="eyebrow">'+esc(a.type)+' balance</div><div class="big">'+balanceText(a.id)+'</div><small>'+(a.opening===null?"Starting balance not set":"Tracked balance")+'</small></section><div class="actions">'+button(a.opening===null?"Set balance":"Correct balance","balance","secondary",a.id)+(a.id===data.flex?'<span class="secondary deposit-tag"><i aria-hidden="true"></i>Flex deposit account</span>':button("Set for Flex","flexaccount","secondary",a.id))+'</div>'+section("Activity")+(l.length?'<div class="panel">'+l.map(t=>item(esc(t.label),display(t.date)+" · "+esc(t.meta),signed(t.amount),t.kind,t.id,t.amount<0&&t.meta==="Spending"?expenseIcon(t.label):t.amount<0?"−":"+")).join("")+'</div>':nothing("No activity yet"));
+ const l=ledger(a.id);return button(accountReturn.page==="home"?"‹ Home":accountReturn.page==="analytics"?"‹ Analytics":"‹ All accounts","account-back","toplink")+heading(esc(a.name),'<button type="button" class="round-action" data-act="edit-account" data-id="'+esc(a.id)+'" aria-label="Edit account" aria-haspopup="dialog">'+icon("m14 6 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z")+'</button>')+'<section class="hero account-card"><div class="eyebrow">'+esc(a.type)+' balance</div><div class="big">'+balanceText(a.id)+'</div><small>'+(a.opening===null?"Starting balance not set":"Tracked balance")+'</small></section><div class="actions">'+button(a.opening===null?"Set balance":"Correct balance","balance","secondary",a.id)+(a.id===data.flex?'<span class="secondary deposit-tag"><i aria-hidden="true"></i>Flex deposit account</span>':button("Set for Flex","flexaccount","secondary",a.id))+'</div>'+section("Activity")+(l.length?'<div class="panel">'+l.map(t=>item(esc(t.label),display(t.date)+" · "+esc(t.meta),signed(t.amount),t.kind,t.id,t.amount<0&&t.meta==="Spending"?expenseIcon(t.label):t.amount<0?"−":"+")).join("")+'</div>':nothing("No activity yet"));
 }
 function render(){if(document.body.dataset.auth!=="unlocked")return;for(const id of Object.keys(titles)){const b=$(id);if(!b)continue;if(page===id||(page==="accounts"&&id===(accountReturn.page==="analytics"?"analytics":"home")))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}document.body.dataset.page=page;view.innerHTML=(readError?'<p class="error">Saved data couldn’t be loaded. Nothing will be overwritten.</p>':"")+(page==="budget"&&monthOpen?monthly():({home,routes,budget,analytics,accounts:accountScreen}[page])());if(page==="home"){captureDashboard();captureCarousel()}refreshBlockCheckins();if(page==="budget"&&monthOpen)bindMonthSwipe();if(page==="routes")bindRouteWeek();if(page==="analytics")bindReportChart();}
 function go(p,id=""){page=p;focusAccount=id;monthOpen=false;render();window.scrollTo(0,0)}
@@ -932,8 +932,9 @@ function routeForm(id,mode="actual"){
   }
  };
 }
+const accountFields=(a={})=>input("name","Account name",{value:a.name})+select("type","Type",[["","Choose a type"],...types.map(t=>[t,t])],a.type??"");
 function accountForm(after){
- form("Add account",input("name","Account name")+select("type","Type",[["","Choose a type"],...types.map(t=>[t,t])],"")+amountIn("Current balance ($)",{min:"-100000000"}),"Add account",f=>{
+ form("Add account",accountFields()+amountIn("Current balance ($)",{min:"-100000000"}),"Add account",f=>{
   const name=textVal(f,"name"),type=f.get("type"),opening=moneyVal(f,"amount",-max);
   if(!types.includes(type))throw Error("Choose an account type.");
   if(data.accounts.some(a=>a.name.toLowerCase()===name.toLowerCase()))throw Error("An account already has that name.");
@@ -941,10 +942,17 @@ function accountForm(after){
   if(saved&&after)setTimeout(after,20);return saved;
  })
 }
-function renameAccount(id){const a=ac(id);if(!a)return;form("Rename account",input("name","Account name",{value:a.name}),"Save name",f=>{
- const name=textVal(f,"name");if(data.accounts.some(a=>a.id!==id&&a.name.toLowerCase()===name.toLowerCase()))throw Error("An account already has that name.");
- return save({...data,accounts:data.accounts.map(a=>a.id===id?{...a,name}:a)},"Name saved");
-})}
+function editAccount(id){
+ const a=ac(id);if(!a)return;
+ form("Edit account",accountFields(a),"Save changes",f=>{
+  const name=textVal(f,"name"),type=f.get("type");
+  if(!types.includes(type))throw Error("Choose an account type.");
+  if(data.accounts.some(account=>account.id!==id&&account.name.toLowerCase()===name.toLowerCase()))throw Error("An account already has that name.");
+  if(!ac(id))throw Error("This account no longer exists.");
+  if(a.name===name&&a.type===type)return true;
+  return save({...data,accounts:data.accounts.map(account=>account.id===id?{...account,name,type}:account)},"Account updated");
+ });
+}
 function flexForm(after){
  if(!data.accounts.length)return accountForm(()=>flexForm(after));
  form("Flex deposit account",select("flex","Account",[["","Choose an account"],...opts()],data.flex??"")+'<p class="note">New blocks go here. Past blocks stay where you recorded them.</p>',"Save account",f=>{
@@ -1404,7 +1412,7 @@ function act(a,id=""){
  else if(a==="older"){offset--;render()}
  else if(a==="newer"&&offset<lastRoutePeriod(period)){offset++;render()}
  else if(a==="newaccount")accountForm();
- else if(a==="rename-account")renameAccount(id);
+ else if(a==="edit-account")editAccount(id);
  else if(a==="balance")balanceForm(id);
  else if(a==="transfer")txForm("transfer","",id);
  else if(a==="transfer-in")txForm("transfer","","",id);
