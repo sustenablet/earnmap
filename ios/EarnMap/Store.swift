@@ -60,7 +60,7 @@ final class Engine {
             try open(owner, fallback: engine.object("blankLedger"))
         } catch { blocked = true; message = error.localizedDescription; status = "Storage needs attention" }
     }
-    func refresh() { do { model = Row(try engine.object("readModel",[state,period,offset])) } catch { message = error.localizedDescription } }
+    func refresh() { do { model = Row(try engine.object("readModel",[state,period,offset])); Reminders.update(model:model,enabled:UserDefaults.standard.bool(forKey:"reminders")) } catch { message = error.localizedDescription } }
     func report(_ period: String, _ offset: Int) { self.period=period; self.offset=offset; refresh() }
     private func file(_ id: String) -> URL { folder.appendingPathComponent(id + ".json") }
     private func open(_ id: String, fallback: Object) throws {
@@ -98,7 +98,7 @@ final class Engine {
         return (incoming,counts.sorted{$0.key<$1.key}.map{"\($0.key.capitalized): \($0.value)"}.joined(separator:" · ")+" · Skipped: \(result["skipped"] ?? 0)")
     }
     private func request(_ action: String, _ fields: Object = [:]) async throws -> Object {
-        var req=URLRequest(url:endpoint); req.httpMethod="POST"; req.timeoutInterval=18
+        var req=URLRequest(url:endpoint); req.httpMethod="POST"; req.timeoutInterval=18; req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("https://earnmap.vercel.app",forHTTPHeaderField:"Origin")
         req.setValue("application/json",forHTTPHeaderField:"Content-Type")
         var payload=fields; payload["action"]=action

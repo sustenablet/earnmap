@@ -65,7 +65,10 @@ function readModel(s,period,offset){
  data=s;reportPeriod=period;
  const now=today(),month=monthFigures(0),cash=forecast(month),p=s.paycheck,due=paycheckDue(p);
  const days=Array.from({length:7},(_,i)=>{const day=shiftDate(now,i-6),z=cashFlow(day,day);return {id:day,income:sum(z.incoming,x=>x.amount),bills:sum(z.bill,x=>x.amount)}});
- return {month,cash,days,report:reportData(offset),breakdown:homeBreakdownData(),
+ const report=reportData(offset);
+ const history=Array.from({length:6},(_,i)=>{const step=offset+i-5,z=reportData(step);return {id:String(step),name:z.name,up:sum(z.incoming,x=>x.amount),down:sum(z.outgoing,x=>x.amount)}});
+ const unpaid=s.bills.map(b=>({label:b.name,date:billDue(b)??b.date,amount:b.amount*(owedThrough(b,report.b)-owedThrough(b,shiftDate(report.a,-1)))})).filter(x=>x.amount>0);
+ return {month,cash,days,report,history,unpaid,breakdown:homeBreakdownData(),
  accounts:s.accounts.map(a=>({...a,balance:balance(a.id),display:balanceText(a.id),available:unplanned(a.id),activity:ledger(a.id)})),
  bills:s.bills.map(b=>({...b,due:billDue(b),paid:billPaid(b,billDue(b))})).sort((a,b)=>(a.due??"9999").localeCompare(b.due??"9999")),
  due:due??"",next:p?(due??nextPaycheck(p,now)):"",coverage:due?paycheckBillOptions(p,due):[]};

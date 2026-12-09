@@ -2,13 +2,14 @@ import SwiftUI
 import Charts
 
 struct AccountList:View {
+    var period:Row?=nil
     @EnvironmentObject var store:Store
     @EnvironmentObject var nav:Router
     var body:some View {let accounts=store.model.rows("accounts"),tracked=accounts.filter{$0.raw["opening"] is NSNumber}
         Card{HStack{Text("Accounts").font(.title3.bold());Spacer();Button{nav.show("account")}label:{Label("Add",systemImage:"plus")}}
             LabeledContent("Total net worth"){Money(tracked.isEmpty ? nil:total(tracked,"balance")).bold()}.font(.subheadline)
             if tracked.count<accounts.count {Text("Excludes accounts with unset balances").font(.caption).foregroundStyle(.secondary)}
-            ForEach(accounts){a in Divider();NavigationLink{AccountDetail(id:a.id)}label:{HStack(spacing:12){Image(systemName:a["type"]=="Investments" ? "chart.line.uptrend.xyaxis":"creditcard").frame(width:34,height:34).background(Style.olive.opacity(0.12),in:Circle());VStack(alignment:.leading){Text(a["name"]).bold();Text(a["type"]).font(.caption).foregroundStyle(.secondary)};Spacer();Money(a["display"]=="—" ? nil:a.number("balance"));Image(systemName:"chevron.right").font(.caption)}}.buttonStyle(.plain)}
+            ForEach(accounts){a in Divider();NavigationLink{AccountDetail(id:a.id)}label:{HStack(spacing:12){Image(systemName:a["type"]=="Investments" ? "chart.line.uptrend.xyaxis":"creditcard").frame(width:34,height:34).background(Style.olive.opacity(0.12),in:Circle());VStack(alignment:.leading){Text(a["name"]).bold();if let period{HStack(spacing:3){Money(total(a.rows("activity").filter{$0["date"]>=period["a"] && $0["date"]<=period["finish"]}));Text("in period")}.font(.caption).foregroundStyle(.secondary)}else{Text(a["type"]).font(.caption).foregroundStyle(.secondary)}};Spacer();Money(a["display"]=="—" ? nil:a.number("balance"));Image(systemName:"chevron.right").font(.caption)}}.buttonStyle(.plain)}
         }
     }
 }
@@ -81,6 +82,7 @@ struct PlanDetail:View {
 }
 extension Row {var rawDestination:String{self["to"]}}
 struct Reports:View {
+    @AppStorage("hideAmounts") private var hidden=false
     var initialPeriod="week"
     @EnvironmentObject var store:Store
     @State private var detail=false
@@ -90,8 +92,12 @@ struct Reports:View {
             HStack{Button{store.report(store.period,store.offset-1)}label:{Image(systemName:"chevron.left")};Spacer();Text(z["name"]).bold();Spacer();Button{store.report(store.period,store.offset+1)}label:{Image(systemName:"chevron.right")}.disabled(store.offset==0)}
             Figure(detail ? "Total income":"Net income",detail ? total(z.rows("incoming")):z.number("net"))
         }
+        Card{Text("Cash flow history").font(.headline);Chart(store.model.rows("history")){r in
+            BarMark(x:.value("Period",r["name"]),y:.value("Income",hidden ? 0:r.number("up"))).position(by:.value("Series","Income")).foregroundStyle(Style.income)
+            if !detail {BarMark(x:.value("Period",r["name"]),y:.value("Spending",hidden ? 0:r.number("down"))).position(by:.value("Series","Spending")).foregroundStyle(Style.expense)}
+        }.frame(height:140);HStack{Label("Income",systemImage:"circle.fill").foregroundStyle(Style.income);if !detail{Label("Spending",systemImage:"circle.fill").foregroundStyle(Style.expense)}}.font(.caption)}
         Card{Text("Income sources").font(.headline);Drill(title:"Amazon Flex",rows:z.rows("flex"));Divider();Drill(title:"Other income",rows:z.rows("other"))}
-        if !detail {Card{Text("Spending").font(.headline);Drill(title:"Bills paid",rows:z.rows("bill"));Divider();Drill(title:"Other spending",rows:z.rows("spending"))};AccountList()}
+        if !detail {Card{Text("Spending").font(.headline);Drill(title:"Bills paid",rows:z.rows("bill"));Divider();Drill(title:"Other spending",rows:z.rows("spending"))};Card{Drill(title:"Bills still due in period",rows:store.model.rows("unpaid"))};AccountList(period:z)}
         Card{Text("Flex blocks").font(.headline);RouteStats(rows:store.records.rows("routes").filter{$0["date"]>=z["a"] && $0["date"]<=z["finish"]})}
     }.navigationTitle("Analytics").onAppear{if store.period != initialPeriod{store.report(initialPeriod,0)}}}
 }

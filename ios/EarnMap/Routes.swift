@@ -57,7 +57,7 @@ struct History:View {
             RouteStats(rows:rows)}
         HStack{Text("Blocks").font(.title2.bold());Spacer();Button{calendar.toggle()}label:{Label(calendar ? "List":"Calendar",systemImage:calendar ? "list.bullet":"calendar")}.buttonStyle(.bordered)}
         if calendar {
-            Card{if period=="All time"{DatePicker("Day",selection:$selected,displayedComponents:.date).datePickerStyle(.graphical)}else{DatePicker("Day",selection:$selected,in:Calendar.current.startOfDay(for:parseDay(bounds.0))...shifted(parseDay(bounds.1),1).addingTimeInterval(-43201),displayedComponents:.date).datePickerStyle(.graphical)};RouteRows(rows:rows.filter{$0["date"]==dayKey(selected)})}
+            Card{CalendarGrid(selected:$selected,days:Set(rows.map{$0["date"]}),start:period=="All time" ? min(parseDay("1970-01-01"),parseDay(rows.map{$0["date"]}.min() ?? dayKey())):Calendar.current.startOfDay(for:parseDay(bounds.0)),end:period=="All time" ? max(shifted(.now,1,.year),parseDay(rows.map{$0["date"]}.max() ?? dayKey())):shifted(Calendar.current.startOfDay(for:parseDay(bounds.1)),1).addingTimeInterval(-1)).frame(minHeight:360);RouteRows(rows:rows.filter{$0["date"]==dayKey(selected)})}
         } else {
             if rows.isEmpty {Card{Text("No blocks logged in this period")}}
             ForEach(Set(rows.map{$0["date"]}).sorted(by:>),id:\.self){day in Card{Text(dateText(day)).font(.headline);RouteRows(rows:rows.filter{$0["date"]==day})}}

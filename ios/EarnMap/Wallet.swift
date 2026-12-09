@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import LocalAuthentication
 import UniformTypeIdentifiers
 
 struct Backup:FileDocument {
@@ -30,6 +31,8 @@ struct Wallet:View {
     @State private var photo:PhotosPickerItem?
     @AppStorage("hideAmounts") private var hide=false
     @AppStorage("haptics") private var haptics=true
+    @AppStorage("deviceLock") private var lock=false
+    @AppStorage("reminders") private var reminders=false
     var body:some View {Form{
         Section("Profile"){PhotosPicker(selection:$photo,matching:.images){HStack{Avatar(profile:store.records.child("profile"));Text("Choose photo")}}
             TextField("Display name",text:$name);Button("Save name"){run{try store.edit(["kind":"profile","name":name])}}}
@@ -46,7 +49,19 @@ struct Wallet:View {
             }
             if !key.isEmpty{Text("Save this recovery key").bold();Text(key).textSelection(.enabled);Button("Saved recovery key"){key=""}}
         }
-        Section("Preferences"){Toggle("Hide amounts",isOn:$hide);Toggle("Haptic feedback",isOn:$haptics)}
+        Section("Accounts"){NavigationLink("Balances and activity"){Page{AccountList()}.navigationTitle("Accounts")}}
+        Section("Preferences"){
+            Toggle("Require Face ID or passcode",isOn:Binding(get:{lock},set:{v in
+                if !v{lock=false;return}
+                var e:NSError?
+                if LAContext().canEvaluatePolicy(.deviceOwnerAuthentication,error:&e){lock=true}else{notice=e?.localizedDescription ?? "Set a device passcode first."}
+            }))
+            Toggle("Bill and payday reminders at 9 AM",isOn:Binding(get:{reminders},set:{v in Task{do{
+                let allowed=v ? try await Reminders.authorize():false;reminders=allowed
+                if v && !allowed{notice="Allow notifications for EarnMap in Settings."}
+                Reminders.update(model:store.model,enabled:allowed)
+            }catch{notice=error.localizedDescription}}}))
+            Toggle("Hide amounts",isOn:$hide);Toggle("Haptic feedback",isOn:$haptics)}
         Section("Backup"){Button("Export JSON"){run{backup=Backup(try JSONSerialization.data(withJSONObject:store.state,options:[.prettyPrinted,.sortedKeys]));exporting=true}}
             Button("Import JSON"){importing=true}
             if let incoming{Text(preview);Button("Confirm import"){run{try store.edit(["kind":"import","backup":incoming]);self.incoming=nil}};Button("Cancel"){self.incoming=nil}}

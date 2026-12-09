@@ -13,5 +13,7 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlock your EarnMap wallet.</string>
 </dict>
 </plist>
