@@ -415,17 +415,6 @@ function routeDayGroups(rows,rangeKey){
   return '<details class="route-day" data-route-day="'+d+'"'+(routeHistoryOpen.has(d)?" open":"")+'><summary><span><b>'+esc(day)+'</b><small>'+blocks.length+' '+(blocks.length===1?"block":"blocks")+' · '+work+'</small></span><b class="route-day-pay">'+total+'</b><span class="route-day-chevron" aria-hidden="true">'+icon("m7 10 5 5 5-5")+'</span></summary><div class="route-day-entries">'+entries+'</div></details>';
  }).join("");
 }
-function routeWeekCompare(weekly,start,d){
- const a=shiftDate(start,-7), latest=shiftDate(d,-7), previous=inRange(a,latest);
- const payWas=sum(previous,r=>r.pay), hoursWas=sum(previous,r=>r.minutes);
- const payDelta=sum(weekly,r=>r.pay)-payWas, delta=sum(weekly,r=>r.minutes)-hoursWas;
- const roundedMinutes=Math.round(Math.abs(delta)*100/60)*60/100;
- const hoursDelta=(roundedMinutes?(delta>0?"+":"−"):"")+hours(roundedMinutes);
- const weekday=new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"long"});
- const metric=(title,was,change)=>'<div><dt>'+title+'</dt><dd><b>'+was+'</b><span class="route-week-delta" aria-label="'+esc("Change: "+change)+'">'+change+'</span></dd></div>';
- return '<div class="route-week-compare"><div class="route-week-compare-head"><h3>Vs. last week</h3><span>Through '+weekday+'</span></div><dl>'+metric("Last week’s pay",m(payWas),signed(payDelta))+metric("Last week’s hours",hours(hoursWas),hoursDelta)+'</dl></div>';
-}
-
 function routeWeekChart(start,todayDate,weekly){
  const days=Array.from({length:7},(_,i)=>{
   const day=shiftDate(start,i);
@@ -442,9 +431,11 @@ let routeWeekOffset=0;
 function weekTitle(){return routeWeekOffset===0?"This week":routeWeekOffset===-1?"Last week":"Week of "+shortDate(dates("week",routeWeekOffset)[0])}
 function weekContents(){
  const [start,end]=dates("week",routeWeekOffset), d=today(), through=routeWeekOffset===0?d:end, weekly=inRange(start,through);
+ const pay=sum(weekly,r=>r.pay), minutes=sum(weekly,r=>r.minutes);
+ const hourly=minutes>0?m(pay*60/minutes)+"/hr":"—";
  return section(weekTitle(),'<small aria-live="polite">'+shortDate(start)+' – '+shortDate(end)+'</small>')+
-  '<div class="routes-week-card"><dl class="routes-metrics"><div><dt>Pay</dt><dd>'+m(sum(weekly,r=>r.pay))+'</dd></div><div><dt>Hours</dt><dd>'+hours(sum(weekly,r=>r.minutes))+'</dd></div><div><dt>Blocks</dt><dd>'+weekly.length+'</dd></div></dl>'+
-  routeWeekChart(start,d,weekly)+routeWeekCompare(weekly,start,through)+'</div>';
+  '<div class="routes-week-card"><dl class="routes-metrics"><div><dt>Pay</dt><dd>'+m(pay)+'</dd></div><div><dt>Hours</dt><dd>'+hours(minutes)+'</dd></div><div><dt>Blocks</dt><dd>'+weekly.length+'</dd></div></dl>'+
+  routeWeekChart(start,d,weekly)+'<div class="route-week-footer"><div class="route-week-rate"><small>Avg hourly pay</small><strong>'+hourly+'</strong></div>'+button('View week details <span aria-hidden="true">›</span>',"route-week-details","route-week-details")+'</div></div>';
 }
 function bindRouteWeek(){
  const week=view.querySelector(".routes-week");if(!week)return;
@@ -454,7 +445,7 @@ function bindRouteWeek(){
   routeWeekOffset+=step;
   const animate=!window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const chartBars=".route-chart-track i";
-  const figures=".sectionhead h2,.sectionhead small,.routes-metrics dd,.route-week-compare-head span,.route-week-compare dd b,.route-week-delta";
+  const figures=".sectionhead h2,.sectionhead small,.routes-metrics dd,.route-week-rate strong";
   const oldHeights=animate?Array.from(week.querySelectorAll(chartBars),bar=>getComputedStyle(bar).height):[];
   const oldFigures=animate?Array.from(week.querySelectorAll(figures),el=>el.textContent):[];
   week.setAttribute("aria-label",weekTitle());
@@ -475,7 +466,7 @@ function bindRouteWeek(){
   });
  }
  week.onpointerdown=e=>{
-  if(!e.isPrimary||e.button!==0){gesture=null;return}
+  if(!e.isPrimary||e.button!==0||e.target.closest("button")){gesture=null;return}
   gesture={id:e.pointerId,x:e.clientX,y:e.clientY};
   week.setPointerCapture(e.pointerId);
  };
@@ -1177,6 +1168,11 @@ function act(a,id=""){
  if(a==="account-back"){go(accountReturn.page);window.scrollTo(0,accountReturn.y);return}
  if(a==="settings"){settings();return}
  if(a==="route")routeForm(id);
+ else if(a==="route-week-details"){
+  routeMode="history";period="week";offset=routeWeekOffset;routeHistoryView="list";
+  render();window.scrollTo(0,0);
+  view.querySelector('[data-act="route-mode"]')?.focus({preventScroll:true});
+ }
  else if(a==="route-history-view"){
   routeHistoryView=routeHistoryView==="list"?"calendar":"list";
   render();

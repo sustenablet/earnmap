@@ -14,9 +14,13 @@ await p.addInitScript(()=>{
 await p.goto(process.argv[2]??"http://localhost:8761/");
 await p.getByRole('navigation').getByRole('button',{name:'Routes',exact:true}).click();
 const week=p.getByRole("region",{name:"This week",exact:true});
-await week.getByText("$78.50",{exact:true}).waitFor();await week.getByText("Through Tuesday",{exact:true}).waitFor();
-await week.getByText("$50.00",{exact:true}).waitFor();await week.getByText("+$28.50",{exact:true}).waitFor();await week.getByText("+1.5 h",{exact:true}).waitFor();
-await p.getByRole("button",{name:"History",exact:true}).click();
+await week.getByText("$78.50",{exact:true}).waitFor();
+await week.press("ArrowLeft");
+await p.getByRole("region",{name:"Last week",exact:true}).getByRole("button",{name:"View week details"}).click();
+await p.locator(".route-day").first().getByText("$99.00",{exact:true}).first().waitFor();
+await p.getByRole("button",{name:"Overview",exact:true}).click();
+await p.getByRole("region",{name:"Last week",exact:true}).press("ArrowRight");
+await week.getByRole("button",{name:"View week details"}).click();
 const days=p.locator(".route-day"), newest=days.nth(0), monday=days.nth(1);
 a.equal(await days.count(),2);a.ok(await newest.evaluate(e=>e.open));a.equal(await monday.evaluate(e=>e.open),false);
 await newest.getByRole("button",{name:/Route #1/}).waitFor();
@@ -37,5 +41,5 @@ a.ok(await monday.evaluate(e=>e.open));
 await p.getByRole("button",{name:"Previous period",exact:true}).click();
 a.equal(await days.count(),3);await days.first().getByRole("button",{name:/Route #1.*99/}).waitFor();
 a.deepEqual(errors,[]);await browser.close();
-console.log("Passed grouped History, daily numbering, editing and expansion, same-weekday pay and hours comparison, week navigation.");
+console.log("Passed grouped History, daily numbering, editing and expansion, selected-week drilldown, week navigation.");
 })().catch(e=>{console.error(e);process.exit(1)})

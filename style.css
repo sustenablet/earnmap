@@ -201,14 +201,10 @@ dialog:has(#wallet-pane[data-private=true])::backdrop{background:#1c1e1aeb}
 .cloud-account-summary span{font-size:13px;color:var(--mute)}
 .cloud-recovery{user-select:all;display:block;overflow-wrap:anywhere;background:var(--panel);border-radius:12px;padding:12px;margin-bottom:9px;font-size:14px;color:var(--ink)}
 
-.route-week-compare{margin-top:10px;padding:12px;border-radius:17px;background:var(--panel)}
-.route-week-compare-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.route-week-compare-head h3{margin:0;font-size:14px;letter-spacing:-.015em}
-.route-week-compare-head>span,.route-week-compare dt{color:var(--mute);font-size:11px}
-.route-week-compare dl{margin:9px 0 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
-.route-week-compare dd{margin:3px 0 0;display:flex;gap:4px 6px;align-items:center;flex-wrap:wrap;font-variant-numeric:tabular-nums}
-.route-week-compare dd>b{font-size:15px;overflow-wrap:anywhere}
-.route-week-delta{font-size:11px;font-weight:650;border-radius:100px;padding:2px 6px;background:#e9ebe2;color:#434837;overflow-wrap:anywhere}
+.route-week-footer{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-top:10px;padding:7px 12px;border-radius:14px;background:var(--panel)}
+.route-week-rate{display:grid;gap:2px}.route-week-rate small{font-size:12px;color:var(--mute)}.route-week-rate strong{font-size:16px;font-variant-numeric:tabular-nums}
+.route-week-details{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:4px 0;border:0;background:transparent;color:var(--olive);font:inherit;font-size:13px;font-weight:650}
+.route-week-details span{color:var(--mute);font-size:20px;line-height:1}
 .route-day-groups{display:grid;gap:8px}
 .route-day{background:var(--panel);border-radius:16px;overflow:hidden}
 .route-day>summary{list-style:none;cursor:pointer;min-height:53px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,max-content) auto;align-items:center;gap:8px;padding:8px 11px}
