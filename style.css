@@ -482,3 +482,13 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .duration-drum .picked{font-weight:750;color:var(--ink,#171714)}
 
 .routes-week { touch-action: pan-y pinch-zoom; user-select: none; }
+
+.expense-choices{margin:0;padding:0;border:0;min-width:0}
+.expense-choices legend{margin-bottom:8px;padding:0;font-weight:700}
+.expense-choices>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#editor .expense-choices label{position:relative;margin:0;cursor:pointer}
+#editor .expense-choices input{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0}
+.expense-choices label>span{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;min-height:60px;padding:5px 2px;border-radius:12px;border:1px solid var(--line);font-size:clamp(10px,3vw,13px);font-weight:650}
+.expense-choices input:checked+span{background:var(--panel);border-color:var(--olive);color:var(--olive)}
+.expense-choices input:focus-visible+span{outline:2px solid var(--olive);outline-offset:2px}
+#custom-expense[hidden]{display:none}

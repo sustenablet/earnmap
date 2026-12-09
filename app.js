@@ -554,7 +554,7 @@ function monthDetails(id){
  if(id==="unpaid"&&monthOffset===0){title="Unpaid bills";rows=forecast(z).due.map(({b,next,count,late})=>({label:b.name,date:next,amount:b.amount*count,detail:[count>1?count+" unpaid":"",late?late+" overdue":""].filter(Boolean).join(" · ")}))}
  else if(Object.hasOwn(totals,id)){title=totals[id];rows=[...z[id]].sort((a,b)=>b.date.localeCompare(a.date))}
  else return;
- open(esc(title),rows.length?'<div class="month-detail">'+rows.map(r=>'<div class="item"><span class="itemcopy"><b>'+esc(r.label)+'</b><small>'+[r.date?display(r.date):"",r.detail?esc(r.detail):""].filter(Boolean).join(" · ")+'</small></span><span class="amount">'+m(r.amount)+'</span></div>').join("")+'</div>':nothing("No entries"));
+ open(esc(title),rows.length?'<div class="month-detail">'+rows.map(r=>'<div class="item">'+(z.spending.includes(r)?glyph(expenseIcon(r.label)):'')+'<span class="itemcopy"><b>'+esc(r.label)+'</b><small>'+[r.date?display(r.date):"",r.detail?esc(r.detail):""].filter(Boolean).join(" · ")+'</small></span><span class="amount">'+m(r.amount)+'</span></div>').join("")+'</div>':nothing("No entries"));
 }
 const reportPeriods=[["week","Week"],["month","Month"],["quarter","Quarter"],["year","Year"]];
 const shortDate=s=>new Date(s+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric"});
@@ -650,7 +650,7 @@ function reportDetails(id){
  }
  if(!Object.hasOwn(totals,id))return;
  const rows=[...z[id]].sort((a,b)=>b.date.localeCompare(a.date));
- open(esc(id==="flex"?"Amazon Flex":totals[id]),rows.length?'<div class="report-detail">'+rows.map(x=>'<div class="item"><span class="itemcopy"><b>'+esc(x.label)+'</b><small>'+display(x.date)+' · '+esc(x.detail)+'</small></span><span class="amount">'+m(x.amount)+'</span></div>').join("")+'</div>':nothing("No entries"));
+ open(esc(id==="flex"?"Amazon Flex":totals[id]),rows.length?'<div class="report-detail">'+rows.map(x=>'<div class="item">'+(z.spending.includes(x)?glyph(expenseIcon(x.label)):'')+'<span class="itemcopy"><b>'+esc(x.label)+'</b><small>'+display(x.date)+' · '+esc(x.detail)+'</small></span><span class="amount">'+m(x.amount)+'</span></div>').join("")+'</div>':nothing("No entries"));
 }
 function reportAction(a,id){
  const r=$("report-rail");if(r)reportScroll=r.scrollLeft;
@@ -677,7 +677,7 @@ function budgetOverview(){
   '<div class="budget-cash panel"><div class="budget-cash-summary"><b>'+(cash.left===null?"—":m(cash.left))+'</b><small>'+(cash.left===null?"Set your checking and cash balances":"Checking and cash after unpaid bills")+'</small></div>'+
   item("Unpaid bills","Through "+shortDate(z.end),m(cash.reserve),"budget-detail","unpaid","◷")+'</div></section>'+
   '<section class="budget-section" aria-label="Recent expenses">'+section("Recent expenses",recent.length?button("See all","budget-detail","smallaction","spending"):"")+
-  (recent.length?'<div class="panel budget-expense-list">'+recent.map(x=>'<div class="item"><span class="itemcopy"><b>'+esc(x.label)+'</b><small>'+shortDate(x.date)+'</small></span><span class="amount">'+m(x.amount)+'</span></div>').join("")+'</div>':nothing("No expenses recorded this month"))+'</section>';
+  (recent.length?'<div class="panel budget-expense-list">'+recent.map(x=>'<div class="item">'+glyph(expenseIcon(x.label))+'<span class="itemcopy"><b>'+esc(x.label)+'</b><small>'+shortDate(x.date)+'</small></span><span class="amount">'+m(x.amount)+'</span></div>').join("")+'</div>':nothing("No expenses recorded this month"))+'</section>';
 }
 function budget(){
  const canSplit=data.accounts.some(a=>unplanned(a.id)>0);
@@ -686,7 +686,7 @@ function budget(){
 }
 function accountScreen(){
  const a=ac(focusAccount);if(!a)return heading("Accounts",'<div class="accounttools">'+button("+ Add","newaccount","title-action")+'<button type="button" class="round-action" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 12h3m4 0h9M4 17h11m4 0h1"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button></div>')+accountsList(true)+'<div class="actions">'+button("Transfer","transfer")+button("Record spending","spend")+'</div>';
- const l=ledger(a.id);return button(accountReturn.page==="home"?"‹ Home":accountReturn.page==="analytics"?"‹ Analytics":"‹ All accounts","account-back","toplink")+heading(esc(a.name),button("Rename","rename-account","title-action",a.id))+'<section class="hero account-card"><div class="eyebrow">'+esc(a.type)+' balance</div><div class="big">'+balanceText(a.id)+'</div><small>'+(a.opening===null?"Starting balance not set":"Tracked balance")+'</small></section><div class="actions">'+button(a.opening===null?"Set balance":"Correct balance","balance","secondary",a.id)+(a.id===data.flex?'<span class="secondary deposit-tag"><i aria-hidden="true"></i>Flex deposit account</span>':button("Set for Flex","flexaccount","secondary",a.id))+'</div>'+section("Activity")+(l.length?'<div class="panel">'+l.map(t=>item(esc(t.label),display(t.date)+" · "+esc(t.meta),signed(t.amount),t.kind,t.id,t.amount<0?"−":"+")).join("")+'</div>':nothing("No activity yet"));
+ const l=ledger(a.id);return button(accountReturn.page==="home"?"‹ Home":accountReturn.page==="analytics"?"‹ Analytics":"‹ All accounts","account-back","toplink")+heading(esc(a.name),button("Rename","rename-account","title-action",a.id))+'<section class="hero account-card"><div class="eyebrow">'+esc(a.type)+' balance</div><div class="big">'+balanceText(a.id)+'</div><small>'+(a.opening===null?"Starting balance not set":"Tracked balance")+'</small></section><div class="actions">'+button(a.opening===null?"Set balance":"Correct balance","balance","secondary",a.id)+(a.id===data.flex?'<span class="secondary deposit-tag"><i aria-hidden="true"></i>Flex deposit account</span>':button("Set for Flex","flexaccount","secondary",a.id))+'</div>'+section("Activity")+(l.length?'<div class="panel">'+l.map(t=>item(esc(t.label),display(t.date)+" · "+esc(t.meta),signed(t.amount),t.kind,t.id,t.amount<0&&t.meta==="Spending"?expenseIcon(t.label):t.amount<0?"−":"+")).join("")+'</div>':nothing("No activity yet"));
 }
 function render(){if(document.body.dataset.auth!=="unlocked")return;for(const id of Object.keys(titles)){const b=$(id);if(!b)continue;if(page===id||(page==="accounts"&&id===(accountReturn.page==="analytics"?"analytics":"home")))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}document.body.dataset.page=page;view.innerHTML=(readError?'<p class="error">Saved data couldn’t be loaded. Nothing will be overwritten.</p>':"")+(page==="budget"&&monthOpen?monthly():({home,routes,budget,analytics,accounts:accountScreen}[page])());if(page==="home"){captureDashboard();captureCarousel()}if(page==="budget"&&monthOpen)bindMonthSwipe();if(page==="routes")bindRouteWeek();if(page==="analytics")bindReportChart();}
 function go(p,id=""){page=p;focusAccount=id;monthOpen=false;render();window.scrollTo(0,0)}
@@ -799,6 +799,31 @@ function quickActions(){
   button('<span aria-hidden="true">+</span>Add income',"income","transaction-action transaction-income")+
   button('<span aria-hidden="true">−</span>Add expense',"expense","transaction-action transaction-expense")+'</div>');
 }
+const expensePresets=new Map([
+ ["Food","M4 3v5a3 3 0 0 0 6 0V3M7 3v18m12 0V3c-4 2-5 8-4 10h4"],
+ ["Transportation","m4 10 2-5h12l2 5M3 10h18v8H3zM5 18v2m14-2v2M6 14h2m8 0h2"],
+ ["Groceries","M2 4h3l3 12h11l3-9H6m3 13h1m7 0h1"],
+ ["Shopping","M4 8h16l1 13H3zM8 9V7a4 4 0 0 1 8 0v2"],
+ ["Health","M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"]
+]);
+function expenseIcon(name){
+ return icon(expensePresets.get(name)??"M3 4h8l10 10-7 7L3 10zM7 7h.01");
+}
+function expenseChoices(){
+ const choices=[...expensePresets.keys(),"custom"].map(name=>{
+  const custom=name==="custom";
+  return '<label><input type="radio" name="expenseChoice" value="'+name+'" required><span>'+
+   (custom?icon("M12 5v14M5 12h14"):expenseIcon(name))+(custom?"Custom":name)+'</span></label>';
+ });
+ return '<fieldset class="expense-choices"><legend>Expense type</legend><div>'+choices.join("")+'</div></fieldset>'+
+  '<div id="custom-expense" hidden><label>Expense name<input name="label" maxlength="70" required disabled></label></div>';
+}
+function selectedExpenseName(f){
+ const choice=f.get("expenseChoice");
+ if(choice==="custom")return textVal(f,"label");
+ if(!expensePresets.has(choice))throw Error("Choose an expense type.");
+ return choice;
+}
 function txForm(kind,billId="",fromHint="",toHint=""){
  const bill=data.bills.find(b=>b.id===billId), due=bill?billDue(bill):null, transferring=kind==="transfer", quickExpense=kind==="expense";
  if(!data.accounts.length)return accountForm(()=>txForm(kind,billId,fromHint,toHint));
@@ -807,14 +832,22 @@ function txForm(kind,billId="",fromHint="",toHint=""){
  const checking=data.accounts.find(a=>a.type==="Checking")?.id;
  const from=quickExpense?(checking??fallback):ac(fromHint)&&fromHint!==toHint?fromHint:fallback, other=ac(toHint)&&toHint!==from?toHint:data.accounts.find(a=>a.id!==from)?.id;
  const expenseFields=quickExpense
-  ?input("label","Expense name",{placeholder:"e.g. Groceries"})+transactionAmountIn()+dateIn("Date paid")+acct("from","Paid from",from)
+  ?expenseChoices()+transactionAmountIn()+dateIn("Date paid")+acct("from","Paid from",from)
   :"";
- form(quickExpense?"Add expense":bill?"Record bill payment":transferring?(toHint?"Add to Savings":fromHint&&ac(fromHint)?.type==="Savings"?"Move Out":"Record transfer"):"Record spending",quickExpense?expenseFields:(transferring?"":bill?'<p class="note">'+esc(bill.name)+'</p>':input("label","What was it for?"))+acct("from",transferring?"From":"Account",from)+(transferring?acct("to","To",other):"")+amountIn("Amount ($)",{value:bill?bill.amount/100:""})+dateIn("Date"),quickExpense?"Save Expense":transferring?"Record transfer":bill?"Mark bill paid":"Record spending",f=>{
+ form(quickExpense?"Add expense":bill?"Record bill payment":transferring?(toHint?"Add to Savings":fromHint&&ac(fromHint)?.type==="Savings"?"Move Out":"Record transfer"):"Record spending",quickExpense?expenseFields:(transferring?"":bill?'<p class="note">'+esc(bill.name)+'</p>':expenseChoices())+acct("from",transferring?"From":"Account",from)+(transferring?acct("to","To",other):"")+amountIn("Amount ($)",{value:bill?bill.amount/100:""})+dateIn("Date"),quickExpense?"Save Expense":transferring?"Record transfer":bill?"Mark bill paid":"Record spending",f=>{
   if(bill&&(!due||billPaid(bill,due)||billDue(bill)!==due))throw Error("This bill already has a payment.");
   const d=checked(f),amount=moneyVal(f,"amount"),account=accountVal(f,"from"),to=transferring?accountVal(f,"to"):null;
   if(to===account)throw Error("Choose two different accounts.");
-  return save({...data,tx:[...data.tx,{id:uuid(),account,to,date:d,label:bill?bill.name:to?"Transfer":textVal(f,"label"),amount:to?amount:-amount,bill:bill?.id??null,type:bill?"bill":to?"transfer":"spending",...(due?{occ:due}:{})}]},"Saved");
+  return save({...data,tx:[...data.tx,{id:uuid(),account,to,date:d,label:bill?bill.name:to?"Transfer":selectedExpenseName(f),amount:to?amount:-amount,bill:bill?.id??null,type:bill?"bill":to?"transfer":"spending",...(due?{occ:due}:{})}]},"Saved");
  })
+ if(!bill&&!transferring){
+  const custom=$("custom-expense"),nameField=custom.querySelector("input");
+  $("editor").querySelector(".expense-choices").onchange=e=>{
+   const show=e.target.value==="custom";
+   custom.hidden=!show;nameField.disabled=!show;
+   if(show)nameField.focus();
+  };
+ }
 }
 function billPicker(){
  open("Add bill",'<div class="bill-presets">'+billPresets.map((n,i)=>button(esc(n)+' <span aria-hidden="true">›</span>',"bill-preset","preset-row",String(i))).join("")+'</div>'+button("+ Custom bill","bill-custom","primary bill-custom"));
