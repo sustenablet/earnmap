@@ -204,7 +204,7 @@ function homeDayDetails(key){
  open(key==="incoming"?"Income":"Bills paid",'<p class="note">'+display(selected)+'</p><div class="report-detail">'+rows.map(x=>'<div class="item"><span class="itemcopy"><b>'+esc(x.label)+'</b><small>'+esc(x.detail)+'</small></span><span class="amount">'+m(x.amount)+'</span></div>').join("")+'</div>');
 }
 
-let activityRange={mode:"week",offset:0,months:"3",from:"",to:"",sort:"newest"};
+let activityRange={mode:"week",offset:0,months:"3",from:"",to:"",sort:"newest",focus:"",spend:""};
 const activityMonths=[["3","Last 3 months"],["6","Last 6 months"],["12","Last 12 months"],["custom","Custom months"]];
 const activityMonthLabel=(d,year=false)=>new Date(d+"T12:00:00").toLocaleDateString("en-US",{month:"short",...(year?{year:"numeric"}:{})});
 function activityBounds(s=activityRange){
@@ -222,7 +222,7 @@ function activityModel(){
  const {a,b}=activityBounds(),flow=cashFlow(a,b),daily=new Map();
  const add=(rows,key)=>{for(const row of rows){const z=daily.get(row.date)??{in:0,out:0,count:0};z[key]+=row.amount;z.count++;daily.set(row.date,z);}};
  add(flow.incoming,"in");add(flow.outgoing,"out");
- const series=[];
+ const series=[];let running=0;
  for(let d=a;d<=b;){
   let end;
   if(activityRange.mode==="week")end=d;
@@ -234,30 +234,69 @@ function activityModel(){
    const row=daily.get(day);incoming+=row?.in??0;outgoing+=row?.out??0;
   }
   const label=activityRange.mode==="months"?activityMonthLabel(d):shortDate(d);
-  series.push({d,end,label,incoming,outgoing});
+  running+=incoming-outgoing;series.push({d,end,label,incoming,outgoing,running});
   d=shiftDate(end,1);
  }
  const income=sum(flow.incoming,x=>x.amount),bills=sum(flow.bill,x=>x.amount),spending=sum(flow.spending,x=>x.amount);
- return {a,b,series,daily,income,bills,spending,out:bills+spending,net:income-bills-spending};
+ return {a,b,series,daily,income,bills,spending,out:bills+spending,net:income-bills-spending,billRows:flow.bill,spendRows:flow.spending};
 }
-function activityBars(series){
+function activityBucketLabel(z){
+ return z.d===z.end?display(z.d):shortDate(z.d)+" – "+display(z.end);
+}
+function activityFocusButton(z,i,source,chosen,text,inside){
+ const active=chosen?.d===z.d, act="activity-point-"+source;
+ return '<button type="button" class="activity-point '+source+'" data-act="'+act+'" data-id="'+i+'" aria-label="'+esc(activityBucketLabel(z)+": "+text)+'" aria-pressed="'+active+'">'+inside+'</button>';
+}
+function activityBars(series,chosen){
  const peak=Math.max(0,...series.flatMap(z=>[z.incoming,z.outgoing])),max=peak||1;
  const spacing=Math.ceil(series.length/7);
- return '<div class="activity-plot-scale"><span>'+m(peak)+'</span><div></div></div><ol class="activity-bars" style="--cols:'+series.length+'" aria-label="Income and spending by period">'+
-  series.map((z,i)=>'<li><span class="visually-hidden">'+display(z.d)+': '+m(z.incoming)+' in, '+m(z.outgoing)+' out</span><div class="activity-bars-pair" aria-hidden="true">'+
-   '<i style="--size:'+100*z.incoming/max+'%"></i><i style="--size:'+100*z.outgoing/max+'%"></i></div><small aria-hidden="true">'+
-   (i%spacing===0?z.label:"")+'</small></li>').join("")+'</ol>';
+ return '<div class="activity-graph-scroll" data-graph="bars"><div class="activity-graph-wide" style="--cols:'+series.length+'">'+
+  '<div class="activity-plot-scale"><span>'+m(peak)+'</span><div></div></div><ol class="activity-bars" aria-label="Choose a date on the income and spending chart">'+
+  series.map((z,i)=>'<li>'+activityFocusButton(z,i,"bars",chosen,m(z.incoming)+" in, "+m(z.outgoing)+" out",
+   '<span class="activity-bars-pair" aria-hidden="true"><i style="--size:'+100*z.incoming/max+'%"></i><i style="--size:'+100*z.outgoing/max+'%"></i></span><small aria-hidden="true">'+
+   (i%spacing===0||chosen?.d===z.d?z.label:"")+'</small>')+'</li>').join("")+'</ol></div></div>';
 }
-function activityNetLine(series, net){
- let total=0;const values=[0,...series.map(x=>(total+=x.incoming-x.outgoing))];
- const lo=Math.min(0,...values),hi=Math.max(0,...values),dy=hi-lo||1;
- const y=n=>7+68*(hi-n)/dy, last=values.length-1;
- const coords=values.map((n,i)=>(2+316*i/last).toFixed(2)+","+y(n).toFixed(2)).join(" ");
- const flat=hi===lo?40:y(0);
- const points=hi===lo?"2,40 318,40":coords;
- return '<svg viewBox="0 0 320 82" class="activity-net-line" role="img" aria-label="Running net cash flow from zero to '+esc(signed(net))+'">'+
-  '<line x1="2" x2="318" y1="'+flat+'" y2="'+flat+'"/><polyline points="'+points+'"/><circle cx="318" cy="'+(hi===lo?40:y(net))+'" r="3.5"/></svg>'+
-  '<div class="activity-net-dates"><span>'+shortDate(series[0].d)+'</span><span>'+shortDate(series.at(-1).end)+'</span></div>';
+function activityNetLine(series,chosen){
+ const values=[0,...series.map(x=>x.running)], lo=Math.min(0,...values),hi=Math.max(0,...values);
+ const y=n=>hi===lo?43:8+66*(hi-n)/(hi-lo), n=series.length;
+ const x=i=>326*(i+.5)/n, xy=(i,z)=>x(i).toFixed(2)+","+y(z.running).toFixed(2);
+ const coords="0,"+y(0)+" "+series.map((z,i)=>xy(i,z)).join(" ")+" 326,"+y(values.at(-1));
+ const pivot=chosen?series.findIndex(z=>z.d===chosen.d):-1;
+ return '<div class="activity-graph-scroll" data-graph="net"><div class="activity-graph-wide" style="--cols:'+n+'"><div class="activity-net-wrap">'+
+  '<svg viewBox="0 0 326 84" preserveAspectRatio="none" class="activity-net-line" aria-hidden="true">'+
+  '<path class="activity-net-area" d="M'+coords+' L326,'+y(0)+' L0,'+y(0)+' Z"/><line x1="0" x2="326" y1="'+y(0)+'" y2="'+y(0)+'"/><polyline points="'+coords+'"/>'+
+  (pivot<0?"":'<line class="activity-net-marker" x1="'+x(pivot)+'" x2="'+x(pivot)+'" y1="3" y2="81"/>')+'</svg>'+
+  '<div class="activity-net-targets" aria-label="Choose a date on the cash flow chart">'+series.map((z,i)=>activityFocusButton(z,i,"net",chosen,"Running net "+signed(z.running),
+   '<i class="activity-net-dot" style="--dot:'+100*y(z.running)/84+'%" aria-hidden="true"></i>')).join("")+'</div></div>'+
+  '<div class="activity-net-dates"><span>'+shortDate(series[0].d)+'</span><span>'+shortDate(series.at(-1).end)+'</span></div></div></div>';
+}
+function activitySpending(z){
+ const picked=activityRange.spend, parts=[{id:"bills",label:"Bills paid",amount:z.bills,rows:z.billRows},{id:"other",label:"Other spending",amount:z.spending,rows:z.spendRows}];
+ const selected=parts.find(x=>x.id===picked);
+ let start=0;
+ const arcs=parts.filter(v=>v.amount>0).map(v=>{
+  const arc=100*v.amount/z.out, offset=start;start+=arc;
+  const gap=arc===100?0:Math.min(1.25,arc/5);
+  return '<circle class="activity-slice '+v.id+(picked&&picked!==v.id?' is-dim':'')+'" cx="53" cy="53" r="43" pathLength="100" transform="rotate(-90 53 53)" stroke-dasharray="'+(arc-gap)+' '+(100-arc+gap)+'" stroke-dashoffset="'+(-offset-gap/2)+'" data-act="activity-spend" data-id="'+v.id+'"/>';
+ }).join("");
+ const info=parts.map(v=>'<button type="button" class="activity-spend-key '+v.id+'" data-act="activity-spend" data-id="'+v.id+'" aria-pressed="'+(picked===v.id)+'"><i aria-hidden="true"></i><span>'+v.label+'<b>'+m(v.amount)+'</b></span><span class="activity-key-chevron" aria-hidden="true">›</span></button>').join("");
+ let breakdown="";
+ if(selected){
+  const items=new Map();
+  for(const r of selected.rows){const entry=items.get(r.label)??{name:r.label,amount:0};entry.amount+=r.amount;items.set(r.label,entry);}
+  const rows=[...items.values()].sort((a,b)=>b.amount-a.amount||a.name.localeCompare(b.name));
+  breakdown='<div class="activity-spend-breakdown" aria-live="polite"><h4>'+selected.label+'</h4>'+
+   (rows.length?'<ul aria-label="'+selected.label+' breakdown">'+rows.map(r=>'<li><span>'+esc(r.name)+'</span><b>'+m(r.amount)+'</b></li>').join("")+'</ul>':'<p>No recorded spending here.</p>')+'</div>';
+ }
+ return '<section class="activity-panel activity-spend-panel"><h3>Where money went</h3><div class="activity-spend-visual">'+
+  '<div class="activity-spend-donut"><svg viewBox="0 0 106 106" aria-hidden="true"><circle class="activity-spend-track" cx="53" cy="53" r="43"/>'+arcs+'</svg><div class="activity-spend-center"><small>'+(selected?Math.round(z.out?selected.amount/z.out*100:0)+"% of spend":"Total spent")+'</small><b>'+m(selected?.amount??z.out)+'</b></div></div>'+
+  '<div class="activity-spend-keys">'+info+'</div></div>'+breakdown+'</section>';
+}
+function activitySortControl(){
+ const options=[["newest","Newest first"],["oldest","Oldest first"]];
+ return '<div class="activity-sort-wrap"><button type="button" id="activity-sort-button" class="secondary activity-sort-button" aria-label="Sort by date" aria-expanded="false" aria-controls="activity-sort-options" data-act="activity-sort-toggle">'+
+  icon("M5 6h14M5 11h10M5 16h6")+'</button><div id="activity-sort-options" class="activity-sort-options" role="group" aria-label="Date order" hidden>'+
+  options.map(([value,label])=>'<button type="button" data-act="activity-sort-choice" data-id="'+value+'" aria-pressed="'+(activityRange.sort===value)+'"><span>'+label+'</span><span aria-hidden="true">'+(activityRange.sort===value?"✓":"")+'</span></button>').join("")+'</div></div>';
 }
 function activityDetailsMarkup(z){
  const s=activityRange, custom=s.mode==="months"&&s.months==="custom";
@@ -269,31 +308,45 @@ function activityDetailsMarkup(z){
   (custom?'<form class="activity-custom" id="activity-month-form"><label>From month<input type="month" name="from" placeholder="YYYY-MM" max="'+endMonth+'" value="'+esc(s.from||startMonth)+'" required></label>'+
    '<label>Through month<input type="month" name="to" placeholder="YYYY-MM" max="'+endMonth+'" value="'+esc(s.to||endMonth)+'" required></label><button type="submit" class="secondary">Apply months</button><p role="alert" class="error" id="activity-range-error"></p></form>':"")+
   '<div class="activity-period'+(custom?' is-custom':'')+'">'+(custom?'':arrow(-1,"Previous period",s.offset<=-120,"‹"))+'<b aria-live="polite">'+esc(dateLabel)+'</b>'+(custom?'':arrow(1,"Next period",nextId,"›"))+'</div>';
+ const chosen=z.series.find(v=>v.d===s.focus);
+ const lastScope=chosen?activityBucketLabel(chosen):"Selected range";
  const legend=(a,av,cl,b,bv,cl2)=>'<div class="activity-legend"><div><span><i class="'+cl+'"></i>'+a+'</span><b>'+m(av)+'</b></div><div><span><i class="'+cl2+'"></i>'+b+'</span><b>'+m(bv)+'</b></div></div>';
- const spent=legend("Bills paid",z.bills,"bill","Other spending",z.spending,"other");
- const share=z.out?100*z.bills/z.out:0;
- const dateRows=[...z.daily.entries()].sort(([a],[b])=>s.sort==="oldest"?a.localeCompare(b):b.localeCompare(a));
+ const within=key=>!chosen||(key>=chosen.d&&key<=chosen.end);
+ const billRows=z.billRows.filter(x=>within(x.date)),spendRows=z.spendRows.filter(x=>within(x.date));
+ const bills=sum(billRows,x=>x.amount),spending=sum(spendRows,x=>x.amount);
+ const dateRows=[...z.daily.entries()].filter(([d])=>within(d)).sort(([a],[b])=>s.sort==="oldest"?a.localeCompare(b):b.localeCompare(a));
  const activity=dateRows.length?'<ul class="activity-ledger" aria-label="Activity by date">'+dateRows.map(([d,v])=>'<li data-activity-day="'+d+'"><span><b>'+display(d)+'</b><small>'+v.count+' '+(v.count===1?"entry":"entries")+'</small></span><span><small>In</small><b>'+m(v.in)+'</b></span><span><small>Out</small><b>'+m(v.out)+'</b></span></li>').join("")+'</ul>':nothing("No recorded activity in this period");
+ const clear=chosen?'<button type="button" class="activity-clear" data-act="activity-clear" aria-label="Show full date range"><span aria-hidden="true">×</span></button>':"";
  return '<div class="activity-expanded">'+range+
-  '<section class="activity-panel"><h3>Money in vs. out</h3>'+legend("Income",z.income,"in","Spending",z.out,"out")+activityBars(z.series)+'</section>'+
-  '<section class="activity-panel"><div class="activity-panel-head"><h3>Net cash flow</h3><strong>'+signed(z.net)+'</strong></div>'+activityNetLine(z.series,z.net)+'</section>'+
-  '<section class="activity-panel"><h3>Where money went</h3>'+spent+'<div class="activity-spend-bar'+(z.out?'':' is-empty')+'" aria-hidden="true"><i style="width:'+share+'%"></i></div></section>'+
-  '<section class="activity-date-view"><div class="activity-panel-head"><h3>Activity by date</h3><label class="activity-sort"><span id="activity-sort-label">Sort by date</span><select id="activity-sort" aria-labelledby="activity-sort-label"><option value="newest"'+(s.sort==="newest"?' selected':'')+'>Newest first</option><option value="oldest"'+(s.sort==="oldest"?' selected':'')+'>Oldest first</option></select></label></div>'+activity+'</section></div>';
+  '<section class="activity-panel"><div class="activity-panel-head"><h3>Money in vs. out</h3>'+clear+'</div><p class="activity-chart-scope" aria-live="polite">'+esc(lastScope)+'</p>'+
+   legend("Income",chosen?.incoming??z.income,"in","Spending",chosen?.outgoing??z.out,"out")+activityBars(z.series,chosen)+'</section>'+
+  '<section class="activity-panel"><div class="activity-panel-head"><h3>Net cash flow</h3><strong aria-live="polite">'+signed(chosen?.running??z.net)+'</strong></div>'+
+   '<p class="activity-chart-scope">'+(chosen?'Through '+esc(display(chosen.end)):'Running total for the range')+'</p>'+activityNetLine(z.series,chosen)+'</section>'+
+  activitySpending({out:bills+spending,bills,spending,billRows,spendRows})+
+  '<section class="activity-date-view"><div class="activity-panel-head"><h3>Activity by date</h3>'+activitySortControl()+'</div>'+activity+'</section></div>';
+}
+function activitySort(open,focus=false){
+ const menu=$("activity-sort-options"), button=$("activity-sort-button");if(!menu||!button)return;
+ menu.hidden=!open;button.setAttribute("aria-expanded",String(open));
+ if(open){menu.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});menu.scrollIntoView({block:"nearest"});}
+ else if(focus)button.focus({preventScroll:true});
 }
 function showActivityDetails(focus=""){
- const scroll=sheet.open?sheet.scrollTop:0;
+ const scroll=sheet.open?sheet.scrollTop:0, offsets=new Map([...body.querySelectorAll("[data-graph]")].map(el=>[el.dataset.graph,el.scrollLeft]));
  open("Activity details",activityDetailsMarkup(activityModel()));
  sheet.scrollTop=scroll;
+ body.querySelectorAll("[data-graph]").forEach(el=>{el.scrollLeft=offsets.get(el.dataset.graph)??0;});
  if(focus)body.querySelector(focus)?.focus({preventScroll:true});
- const months=$("activity-months"), sort=$("activity-sort"), custom=$("activity-month-form");
- if(months)months.onchange=()=>{activityRange.months=months.value;activityRange.offset=0;showActivityDetails("#activity-months");};
- if(sort)sort.onchange=()=>{activityRange.sort=sort.value==="oldest"?"oldest":"newest";showActivityDetails("#activity-sort");};
+ const months=$("activity-months"), custom=$("activity-month-form"), sortButton=$("activity-sort-button"), choices=$("activity-sort-options");
+ if(months)months.onchange=()=>{activityRange.months=months.value;activityRange.offset=0;activityRange.focus="";activityRange.spend="";showActivityDetails("#activity-months");};
+ choices.onkeydown=e=>{if(e.key==="Escape"){e.stopPropagation();e.preventDefault();activitySort(false,true);}};
+ sortButton.onkeydown=e=>{if(e.key==="Escape"&&!choices.hidden){e.stopPropagation();e.preventDefault();activitySort(false,true);}};
  if(custom)custom.onsubmit=e=>{
   e.preventDefault();const data=new FormData(custom), from=data.get("from"), to=data.get("to");
   if(!okDate(from+"-01")||!okDate(to+"-01")||from<"1900-01"||from>to||to>today().slice(0,7)||monthsFrom(from+"-01",to+"-01")>=24){
    $("activity-range-error").textContent="Choose a range of up to 24 months, ending no later than this month.";return;
   }
-  activityRange.from=from;activityRange.to=to;showActivityDetails("#activity-month-form button");
+  activityRange.from=from;activityRange.to=to;activityRange.focus="";activityRange.spend="";showActivityDetails("#activity-month-form button");
  };
 }
 
@@ -1626,9 +1679,22 @@ function act(a,id=""){
  if(a==="paycheck-setup"){paycheckSetup();return}
  if(a==="paycheck-receive"){paycheckReceive(id);return}
  if(a==="paycheck-remove"){approve("Remove paycheck schedule?","Recorded paychecks won’t change.","Remove schedule",()=>save({...data,paycheck:null},"Schedule removed"));return}
- if(a==="home-activity-details"){activityRange={mode:"week",offset:0,months:"3",from:"",to:"",sort:"newest"};showActivityDetails();return}
- if(a==="activity-mode"){if(!["week","month","months"].includes(id))return;activityRange.mode=id;activityRange.offset=0;showActivityDetails('[data-act="activity-mode"][aria-pressed="true"]');return}
- if(a==="activity-step"){if(!["-1","1"].includes(id))return;const n=activityRange.offset+Number(id);if(n>0||n< -120)return;activityRange.offset=n;showActivityDetails('[data-act="activity-step"][data-id="'+id+'"]:not(:disabled)');return}
+ if(a==="home-activity-details"){activityRange={mode:"week",offset:0,months:"3",from:"",to:"",sort:"newest",focus:"",spend:""};showActivityDetails();return}
+ if(a==="activity-mode"){if(!["week","month","months"].includes(id))return;activityRange.mode=id;activityRange.offset=0;activityRange.focus="";activityRange.spend="";showActivityDetails('[data-act="activity-mode"][aria-pressed="true"]');return}
+ if(a==="activity-step"){if(!["-1","1"].includes(id))return;const n=activityRange.offset+Number(id);if(n>0||n< -120)return;activityRange.offset=n;activityRange.focus="";activityRange.spend="";showActivityDetails('[data-act="activity-step"][data-id="'+id+'"]:not(:disabled)');return}
+ if(a==="activity-point-bars"||a==="activity-point-net"){
+  const n=Number(id),z=activityModel().series[n];if(!Number.isInteger(n)||!z)return;
+  activityRange.focus=activityRange.focus===z.d?"":z.d;activityRange.spend="";
+  showActivityDetails('[data-act="'+a+'"][data-id="'+n+'"]');return;
+ }
+ if(a==="activity-clear"){activityRange.focus="";activityRange.spend="";showActivityDetails('[data-act="activity-point-bars"]');return}
+ if(a==="activity-spend"){
+  if(!["bills","other"].includes(id))return;
+  activityRange.spend=activityRange.spend===id?"":id;
+  showActivityDetails('button[data-act="activity-spend"][data-id="'+id+'"]');return;
+ }
+ if(a==="activity-sort-toggle"){const menu=$("activity-sort-options");if(menu)activitySort(menu.hidden,!menu.hidden);return}
+ if(a==="activity-sort-choice"){if(!["oldest","newest"].includes(id))return;activityRange.sort=id;showActivityDetails("#activity-sort-button");return}
  if(a==="home-day"){selectHomeDay(id);return}
  if(a==="home-day-detail"){homeDayDetails(id);return}
  if(a.startsWith("report-")){reportAction(a,id);return}
@@ -1726,7 +1792,7 @@ view.addEventListener("toggle",e=>{
  const group=e.target;if(page!=="routes"||routeMode!=="history"||!group.isConnected||!group.matches("details[data-route-day]"))return;
  const d=group.dataset.routeDay;if(group.open)routeHistoryOpen.add(d);else routeHistoryOpen.delete(d);
 },true);
-for(const element of [view,body])element.onclick=e=>{const b=e.target.closest("[data-act]");if(b)act(b.dataset.act,b.dataset.id)};
+for(const element of [view,body])element.onclick=e=>{if(element===body&&!e.target.closest(".activity-sort-wrap")&&$("activity-sort-options")&&!$("activity-sort-options").hidden)activitySort(false);const b=e.target.closest("[data-act]");if(b)act(b.dataset.act,b.dataset.id)};
 render();
 window.addEventListener("focus",()=>{refreshGreeting();refreshBlockCheckins()});
 window.addEventListener("pageshow",refreshBlockCheckins);

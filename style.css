@@ -725,3 +725,54 @@ body:has(.budget-tools) #quick-actions{display:none}
 .balance-carousel .balance-breakdown{margin-top:5px}
 @media(prefers-reduced-motion:reduce){.balance-carousel .balance-track{transition:none}}
 #home-chart .home-chart-days{inset:auto 0 0;height:44px}
+
+/* Linked Home charts: touch targets, selected periods, and an icon-only date sort. */
+.activity-chart-scope{color:var(--mute);font-size:12px;margin:4px 0 0;min-height:15px}
+.activity-clear{min-width:34px;min-height:34px;border-radius:50%;background:#e9ebe1;color:var(--ink);font-size:18px;line-height:1}
+.activity-graph-scroll{overflow-x:auto;min-width:0;overscroll-behavior-inline:contain;scrollbar-width:thin}
+.activity-graph-wide{min-width:max(100%,calc(32px * var(--cols)))}
+.activity-bars{padding-bottom:2px}
+.activity-bars li{display:block}
+.activity-point.bars{width:100%;height:96px;display:grid;grid-template-rows:76px 20px;padding:0;border-radius:8px}
+.activity-point[aria-pressed=true]{background:#e5e9db}
+.activity-point.bars .activity-bars-pair{align-self:stretch;padding-top:3px}
+.activity-point.bars small{display:block;overflow:hidden;max-width:100%;color:#5d6157;line-height:17px}
+.activity-point.bars[aria-pressed=true] small{color:var(--ink);font-weight:750}
+.activity-point:focus-visible{outline:2px solid var(--olive);outline-offset:-2px}
+.activity-net-wrap{height:86px;position:relative;margin:8px 0 3px}
+.activity-net-line{height:100%;margin:0}
+.activity-net-line .activity-net-area{fill:#dce4cf}
+.activity-net-line .activity-net-marker{stroke:#7d8b6c;stroke-dasharray:3 4}
+.activity-net-targets{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));position:absolute;inset:0}
+.activity-point.net{height:100%;position:relative;border-radius:7px;min-width:0}
+.activity-point.net[aria-pressed=true]{background:transparent}
+.activity-net-dot{position:absolute;left:50%;top:var(--dot);width:7px;height:7px;background:#596847;border:1px solid #f5f6f1;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+.activity-point.net[aria-pressed=true] .activity-net-dot{width:12px;height:12px;background:#465535;border:2px solid white;box-shadow:0 0 0 1px #596847}
+.activity-spend-visual{display:grid;grid-template-columns:minmax(104px,1fr) minmax(0,1.25fr);align-items:center;gap:10px;margin-top:8px}
+.activity-spend-donut{position:relative;max-width:146px;justify-self:center;width:100%;aspect-ratio:1}
+.activity-spend-donut svg{display:block;width:100%;height:100%;fill:none;stroke-width:10}
+.activity-spend-track{stroke:#e0e3db}
+.activity-slice{cursor:pointer;transition:opacity .15s}
+.activity-slice.bills{stroke:#596847}
+.activity-slice.other{stroke:#a6af9a}
+.activity-slice.is-dim{opacity:.4}
+.activity-spend-center{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
+.activity-spend-center small{font-size:10px;color:var(--mute)}
+.activity-spend-center b{font-size:clamp(12px,4vw,18px);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.activity-spend-key{display:grid;grid-template-columns:9px minmax(0,1fr) auto;gap:6px;align-items:center;width:100%;min-height:46px;padding:5px 6px;text-align:left;border-radius:9px;font-size:12px;color:var(--ink)}
+.activity-spend-key i{width:8px;height:8px;border-radius:50%;background:#596847}
+.activity-spend-key.other i{background:#a6af9a}
+.activity-spend-key b{display:block;margin-top:2px;font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.activity-spend-key[aria-pressed=true]{background:#e5e9db}
+.activity-key-chevron{font-size:15px;color:var(--mute)}
+.activity-spend-breakdown{margin-top:12px;padding-top:9px;border-top:1px solid var(--line)}
+.activity-spend-breakdown h4,.activity-spend-breakdown p{margin:2px 0 4px;font-size:12px}
+.activity-spend-breakdown ul{list-style:none;margin:0;padding:0;max-height:155px;overflow-y:auto}
+.activity-spend-breakdown li{display:flex;justify-content:space-between;gap:9px;padding:6px 0;font-size:12px}
+.activity-sort-wrap{position:relative;margin-left:auto}
+.activity-sort-button{width:44px;min-height:44px;padding:0;border-radius:13px}
+.activity-sort-button svg{width:18px;height:18px}
+.activity-sort-options{position:absolute;z-index:3;top:calc(100% + 4px);right:0;width:148px;background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px #1819141c;padding:4px}
+.activity-sort-options[hidden]{display:none}
+.activity-sort-options button{width:100%;display:flex;align-items:center;justify-content:space-between;min-height:42px;border-radius:8px;padding:0 8px;text-align:left;font-size:13px}
+.activity-sort-options button[aria-pressed=true]{background:#f4f5ef;color:#485638}
