@@ -602,13 +602,36 @@ function nextBlockSlide(d){
   button('Block details <span aria-hidden="true">›</span>',"scheduled-block","route-slide-details",next.id):
   '<p class="routes-today-hours route-empty-slide">No upcoming blocks scheduled.</p>');
 }
+function routeDaySnapshot(d,daily=inRange(d,d)){
+ const planned=scheduledInRange(d,d).sort((a,b)=>(a.startTime??"99:99").localeCompare(b.startTime??"99:99"));
+ const earned=sum(daily,r=>r.pay),expected=sum(planned,r=>r.pay);
+ return {d,daily,planned,earned,expected,total:earned+expected,worked:sum(daily,r=>r.minutes),scheduledMinutes:sum(planned,r=>r.minutes)};
+}
+function routeDayDetails(d){
+ if(!okDate(d))return;
+ const z=routeDaySnapshot(d), split=z.total?z.earned/z.total*100:0;
+ const info=(label,pay,minutes,count,kind)=>'<div class="route-day-figure"><span><i class="'+kind+'" aria-hidden="true"></i>'+label+'</span><b>'+m(pay)+'</b><small>'+hours(minutes)+' · '+count+' '+(count===1?"block":"blocks")+'</small></div>';
+ const sectionRows=(rows,isScheduled)=>rows.length?'<div class="route-day-detail-list">'+rows.map((r,i)=>item(
+  isScheduled?"Scheduled block":"Block "+(i+1),(isScheduled?(scheduledTime(r)||"Time not set · "):"")+hours(r.minutes)+" · "+blockRate(r.pay,r.minutes),
+  m(r.pay),isScheduled?"scheduled-block":"route",r.id,isScheduled?"◷":"✓")).join("")+'</div>':nothing(isScheduled?"No blocks scheduled":"No blocks logged");
+ open(d===today()?"Today’s blocks":"Day details",
+  '<section class="route-day-overview" aria-label="Daily earnings breakdown"><time datetime="'+d+'">'+display(d)+'</time><small>'+
+   (z.planned.length?"Total estimated":"Total earned")+'</small><strong>'+m(z.total)+'</strong>'+
+  '<div class="route-day-split'+(z.total?"":" is-empty")+'" aria-hidden="true"><span style="width:'+split+'%"></span></div>'+
+  '<div class="route-day-figures">'+info("Earned",z.earned,z.worked,z.daily.length,"earned")+info("Scheduled",z.expected,z.scheduledMinutes,z.planned.length,"scheduled")+'</div></section>'+
+  '<section class="route-day-detail-section">'+section("Completed")+sectionRows(z.daily.slice().reverse(),false)+'</section>'+
+  '<section class="route-day-detail-section">'+section("Scheduled")+sectionRows(z.planned,true)+'</section>');
+}
 function routesCarousel(d,daily){
  const dayLabel=new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
+ const z=routeDaySnapshot(d,daily);
  const todaySlide='<div class="routes-today-top"><h2>Today’s earnings</h2><time datetime="'+d+'">'+dayLabel+'</time></div>'+
-  '<div class="routes-pay">'+m(sum(daily,r=>r.pay))+'</div><div class="routes-today-hours">'+hours(sum(daily,r=>r.minutes))+' worked · '+daily.length+' '+(daily.length===1?"block":"blocks")+'</div>';
+  '<div class="routes-pay">'+m(z.total)+'</div><span class="routes-today-total-label">'+(z.planned.length?"Total estimated":"Total earned")+'</span>'+
+  '<div class="routes-today-foot"><span><b>'+m(z.earned)+'</b> earned · '+hours(z.worked)+' worked</span><span>Day details <span aria-hidden="true">›</span></span></div>'+
+  '<button type="button" class="routes-today-open" data-act="routes-day-details" data-id="'+d+'" aria-label="Day details for today’s blocks" aria-haspopup="dialog"></button>';
  const slides=[todaySlide,nextBlockSlide(d),routeSummarySlide()].map((html,i)=>
   '<div class="dashboard-slide routes-hero-slide" role="group" aria-roledescription="slide" aria-label="'+routeSlideNames[i]+'"'+(i===routeSlide?"":' inert aria-hidden="true"')+
-  '><div class="routes-today"'+(i===2?' id="routes-summary-slide"':"")+'>'+html+'</div></div>').join("");
+  '><div class="routes-today'+(i===0?" is-day-overview":"")+'"'+(i===2?' id="routes-summary-slide"':"")+'>'+html+'</div></div>').join("");
  return '<section class="routes-hero" aria-label="Routes highlights" aria-roledescription="carousel">'+
   '<div id="routes-hero-track" class="dashboard-track" tabindex="0" aria-label="Swipe or use the arrow keys to switch Routes cards">'+slides+'</div>'+
   '<div class="routes-hero-dots" role="group" aria-label="Select Routes card">'+routeSlideNames.map((name,i)=>'<button type="button" data-act="routes-slide" data-id="'+i+'" aria-label="Show '+name+'"'+(i===routeSlide?' aria-current="true"':"")+'><span aria-hidden="true"></span></button>').join("")+'</div></section>';
@@ -1494,6 +1517,7 @@ function act(a,id=""){
   }
   return;
  }
+ if(a==="routes-day-details"){routeDayDetails(id);return}
  if(a==="routes-slide"){jumpRoutesSlide(Number(id));return}
  if(a==="routes-summary-period"){
   const card=$("routes-summary-slide");if(!card||!["week","month"].includes(id)||id===routeSummaryPeriod)return;

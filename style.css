@@ -637,3 +637,28 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 body:has(.budget-tools) #quick-actions{display:none}
 .budget-quick{border:1px solid var(--line);min-width:44px;min-height:44px}
 .budget-quick svg{width:20px;height:20px}
+
+/* Today: projected pay on the slide, real and scheduled breakdown in the sheet. */
+.routes-today.is-day-overview{position:relative}
+.routes-today-total-label{display:block;margin-top:2px;color:#e1e8da;font-size:12px}
+.routes-today-foot{display:flex;align-items:baseline;justify-content:space-between;gap:5px 10px;flex-wrap:wrap;color:#e1e8da;font-size:12px;margin-top:11px}
+.routes-today-foot b,.routes-today-foot>span:last-child{color:#fff;font-weight:700}
+.routes-today-open{position:absolute;inset:0;width:100%;border-radius:inherit;background:transparent}
+.routes-today-open:focus-visible{outline:2px solid #e1edc7;outline-offset:-4px}
+.route-day-overview{margin-top:12px;padding:16px;border-radius:19px;background:#eff1e9}
+.route-day-overview>time,.route-day-overview>small{display:block;color:var(--mute);font-size:12px}
+.route-day-overview>small{margin-top:8px}
+.route-day-overview>strong{display:block;font-variant-numeric:tabular-nums;letter-spacing:-.055em;font-size:clamp(30px,10vw,42px);line-height:1.1;overflow-wrap:anywhere}
+.route-day-split{height:9px;overflow:hidden;border-radius:12px;background:#bac7a9;margin:14px 0}
+.route-day-split.is-empty{background:#dfe2d9}
+.route-day-split>span{display:block;height:100%;background:#4c6139}
+.route-day-figures{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.route-day-figure{display:grid;gap:3px;min-width:0}
+.route-day-figure>span,.route-day-figure>small{font-size:12px;color:var(--mute)}
+.route-day-figure>b{font-size:16px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.route-day-figure i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:#4c6139}
+.route-day-figure i.scheduled{background:#bac7a9}
+.route-day-detail-section{margin-top:18px}
+.route-day-detail-section .sectionhead{margin-top:0}
+.route-day-detail-list{border:1px solid var(--line);border-radius:15px;overflow:hidden}
+.route-day-detail-list .item{padding-inline:9px}

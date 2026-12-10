@@ -15,7 +15,21 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
   const dot=name=>hero.getByRole("button",{name:"Show "+name,exact:true});
   const active=async name=>dot(name).and(p.locator('[aria-current="true"]')).waitFor();
   assert.equal(await track.locator(".routes-hero-slide").count(),3);
-  await active("Today");await hero.getByText("$44.00",{exact:true}).waitFor();
+  await active("Today");
+  assert.equal(await hero.locator(".is-day-overview .routes-pay").innerText(),"$166.00");
+  assert.match(await hero.locator(".routes-today-foot").innerText(),/\$44\.00 earned/);
+  const dayButton=hero.getByRole("button",{name:"Day details for today’s blocks",exact:true});
+  await dayButton.tap({position:{x:50,y:85}});
+  await dialog.getByRole("heading",{name:"Today’s blocks",exact:true}).waitFor();
+  const overview=dialog.getByRole("region",{name:"Daily earnings breakdown"});
+  assert.equal(await overview.locator(":scope > strong").innerText(),"$166.00");
+  assert.deepEqual(await overview.locator(".route-day-figure b").allInnerTexts(),["$44.00","$122.00"]);
+  assert.equal(await dialog.locator(".route-day-detail-list button").count(),3);
+  assert.match(await dialog.getByRole("button",{name:/Scheduled block.*5:15 PM/}).innerText(),/3 h · \$24\.00\/hr/);
+  if(process.env.EARNMAP_DAY_SCREENSHOT)await p.screenshot({path:process.env.EARNMAP_DAY_SCREENSHOT});
+  await dialog.getByRole("button",{name:/Block 1.*1.75 h/}).click();
+  await dialog.getByRole("heading",{name:"Edit block",exact:true}).waitFor();
+  await dialog.getByRole("button",{name:"Close",exact:true}).click();
   const actions=p.locator(".route-log-actions");
   assert.equal(await hero.getByRole("button",{name:"Schedule block",exact:true}).count(),0);
   const top=await actions.evaluate(e=>e.getBoundingClientRect().top);
@@ -47,6 +61,15 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
   await dialog.getByRole("button",{name:"Close",exact:true}).click();
   await dot("Today").click();await active("Today");
   await track.press("ArrowRight");await active("Next block");
+  await dot("Today").click();await active("Today");await dayButton.click();
+  await dialog.getByRole("button",{name:/Scheduled block.*9:00 AM/}).click();
+  await dialog.getByRole("button",{name:"Log as completed",exact:true}).click();
+  await dialog.getByRole("button",{name:"Save block",exact:true}).click();await dialog.waitFor({state:"hidden"});
+  assert.equal(await hero.locator(".is-day-overview .routes-pay").innerText(),"$166.00");
+  assert.match(await hero.locator(".routes-today-foot").innerText(),/\$94\.00 earned/);
+  await dayButton.click();
+  assert.deepEqual(await overview.locator(".route-day-figure b").allInnerTexts(),["$94.00","$72.00"]);
+  assert.equal(await dialog.locator(".route-day-detail-list button").count(),3);
   assert.deepEqual(errors,[]);
   console.log("PASS: real touch swipe, three slides, block details, month/week totals, keyboard and fixed block actions");
  }finally{await b.close()}
