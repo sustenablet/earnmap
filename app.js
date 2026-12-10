@@ -56,8 +56,8 @@ function ledger(id){
  }
  return out.sort((a,b)=>b.date.localeCompare(a.date));
 }
-const balance=id=>(ac(id)?.opening??0)+sum(ledger(id),t=>t.amount);
-const balanceText=id=>ac(id)?.opening===null&&!ledger(id).length?"—":m(balance(id));
+const balance=(id,entries=ledger(id))=>(ac(id)?.opening??0)+sum(entries,t=>t.amount);
+const balanceText=(id,entries=ledger(id))=>ac(id)?.opening===null&&!entries.length?"—":m(balance(id,entries));
 function flash(s){$("toast").textContent=s;clearTimeout(timer);timer=setTimeout(()=>$("toast").textContent="",2800)}
 function save(next,msg){try{if(readError||!valid(next))throw Error();if(typeof cloudWrite==="function"&&cloud.account)return cloudWrite(next,msg);localStorage.setItem(key,JSON.stringify(next));data=next;render();if(msg)flash(msg);return true}catch{flash("Couldn’t save. Check device storage.");return false}}
 const hours=n=>new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(n/60)+" h";
@@ -111,18 +111,29 @@ function billRows(){
 function balanceViews(){
  const accounts=data.accounts, checking=accounts.find(a=>a.id===data.flex&&a.type==="Checking")??accounts.find(a=>a.type==="Checking");
  const others=accounts.filter(a=>a.id!==checking?.id);
- return [...(checking?[checking]:[]),...others.filter(a=>a.type==="Savings"),...others.filter(a=>a.type!=="Savings")].map(a=>({key:a.id,title:a.name,value:balanceText(a.id),account:a}));
+ const views=[...(checking?[checking]:[]),...others.filter(a=>a.type==="Savings"),...others.filter(a=>a.type!=="Savings")].map(a=>({key:a.id,title:a.name,account:a}));
+ return views.length?[...views,{key:null,title:"All accounts"}]:views;
 }
 function visibleBalance(views=balanceViews()){const n=views.findIndex(s=>s.key===currentBalance);return n<0?0:n}
 const plus="M12 5v14M5 12h14", move="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4", block="M5 17h5a3 3 0 0 0 3-3v-4a3 3 0 0 1 3-3h3m-3-3 3 3-3 3";
 function balanceCard(){
  const views=balanceViews(),idx=visibleBalance(views);
  if(!views.length)return '<section class="bankhero balance-carousel" aria-label="Account balances"><div class="banklabel">Accounts</div><div class="bankbalance">—</div>'+button("+ Add an account","newaccount","secondary")+'</section>';
+ const amounts=views.slice(0,-1).map(({account})=>{
+  const entries=ledger(account.id), known=account.opening!==null||entries.length>0;
+  return known?balance(account.id,entries):null;
+ });
+ const known=amounts.filter(value=>value!==null);
  const body=views.map((v,i)=>{
   const a=v.account,key=a?.id??"",savings=a?.type==="Savings", investments=a?.type==="Investments";
-  const quick=savings?qbutton("Add to Savings","transfer-in",plus,key)+qbutton("Move Out","transfer",move,key)+qbutton("Activity","account","M5 18h14M7 14v-3m5 3V6m5 8V9",key):
+  const summary='<div class="balance-summary"><div class="banklabel">'+esc(v.title)+'</div><div class="bankbalance">'+
+   (a?(amounts[i]===null?"—":m(amounts[i])):(known.length?m(sum(known,n=>n)):"—"))+
+   '</div>'+(!a&&known.length>0&&known.length<amounts.length?'<span class="balance-partial">Known balances only</span>':"")+'</div>';
+  const breakdown=()=>'<dl class="balance-breakdown" aria-label="Individual account balances"'+(amounts.length>4?' tabindex="0"':'')+'>'+
+   views.slice(0,-1).map((entry,n)=>'<div><dt>'+esc(entry.title)+'</dt><dd>'+(amounts[n]===null?'<span aria-label="Balance not set">—</span>':m(amounts[n]))+'</dd></div>').join("")+'</dl>';
+  const quick=()=>savings?qbutton("Add to Savings","transfer-in",plus,key)+qbutton("Move Out","transfer",move,key)+qbutton("Activity","account","M5 18h14M7 14v-3m5 3V6m5 8V9",key):
     qbutton("Add Income","income",plus,key)+qbutton("Transfer","transfer",move,key)+(investments?"":qbutton("Log Block","route",block))+qbutton("Spending","spend","M5 12h14",key);
-  return '<div class="balance-slide" role="group" aria-roledescription="slide" aria-label="'+esc(v.title)+', '+(i+1)+' of '+views.length+'" data-balance-index="'+i+'"'+(i===idx?'':' inert aria-hidden="true"')+'><div class="balance-summary"><div class="banklabel">'+esc(v.title)+'</div><div class="bankbalance">'+v.value+'</div></div><div class="quickbar'+(savings?" is-savings":investments?" is-investments":"")+'">'+quick+'</div></div>';
+  return '<div class="balance-slide'+(a?'':' balance-all')+'" role="group" aria-roledescription="slide" aria-label="'+esc(v.title)+', '+(i+1)+' of '+views.length+'" data-balance-index="'+i+'"'+(i===idx?'':' inert aria-hidden="true"')+'>'+summary+(a?'<div class="quickbar'+(savings?" is-savings":investments?" is-investments":"")+'">'+quick()+'</div>':breakdown())+'</div>';
  }).join("");
  const dots=views.length>1?'<div class="balance-dots" aria-label="Switch balance view">'+views.map((v,i)=>'<button type="button" data-act="balance-jump" data-id="'+i+'" aria-label="Show '+esc(v.title)+'"'+(i===idx?' aria-current="true"':'')+'><span></span></button>').join("")+'</div>':"";
  return '<section class="bankhero balance-carousel'+(views.length>1?" has-pages":"")+'" aria-label="Account balances"'+(views.length>1?' aria-roledescription="carousel"':'')+'><div id="balance-track" class="balance-track"'+(views.length>1?' tabindex="0" aria-label="Swipe or use the arrow keys to switch balances"':'')+'>'+body+'</div>'+dots+'</section>';

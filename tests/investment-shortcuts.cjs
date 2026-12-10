@@ -5,7 +5,7 @@ const start=app.indexOf("function balanceViews(){"),end=app.indexOf("function up
 assert(start>0&&end>start);
 const data={accounts:[{id:"checking",name:"Checking",type:"Checking"},{id:"schwab",name:"Brokerage",type:"Investments"}],flex:"checking"};
 const output=vm.runInNewContext(app.slice(start,end)+";balanceCard()",{
- data,currentBalance:"schwab",balanceText:()=>"$0.00",esc:String,
+ data,currentBalance:"schwab",ledger:()=>[],balance:()=>0,m:()=>"$0.00",sum:(rows,f)=>rows.reduce((n,r)=>n+f(r),0),esc:String,
  qbutton:(title,act)=>`<button data-act="${act}">${title}</button>`
 });
 const checking=output.slice(output.indexOf('aria-label="Checking,'),output.indexOf('aria-label="Brokerage,'));

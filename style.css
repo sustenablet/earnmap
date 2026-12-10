@@ -576,3 +576,12 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .route-summary-totals dt{color:#d9e1d0;font-size:12px}
 .route-summary-totals dd{margin:4px 0 0;font-size:clamp(17px,5.7vw,26px);font-weight:750;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .route-summary-totals>div+div{padding-inline-start:12px;border-inline-start:1px solid rgba(255,255,255,.23)}
+
+
+.balance-all .bankbalance { font-size: clamp(36px, 11vw, 55px); }
+.balance-partial { display: block; font-size: 11px; color: var(--mute); }
+.balance-breakdown { margin: 10px 5px 0; max-height: 132px; overflow-y: auto; border-top: 1px solid var(--line); text-align: left; }
+.balance-breakdown > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 12px; min-height: 32px; padding: 7px 2px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.balance-breakdown > div:last-child { border-bottom: 0; }
+.balance-breakdown dt { overflow-wrap: anywhere; }
+.balance-breakdown dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
