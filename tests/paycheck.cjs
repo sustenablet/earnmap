@@ -1,6 +1,6 @@
 const {chromium,devices}=require("playwright"), assert=require("node:assert/strict");
 (async()=>{
- const portable=process.env.EARNMAP_CHROMIUM_MODULE?require(process.env.EARNMAP_CHROMIUM_MODULE).default:null;
+ const binary=process.env.EARNMAP_CHROMIUM_MODULE?require(process.env.EARNMAP_CHROMIUM_MODULE):null, portable=binary?.default??binary;
  const browser=await chromium.launch(portable?{executablePath:await portable.executablePath(),args:portable.args.filter(x=>x!=="--disable-web-security")}:{});
  try {
   const page=await browser.newPage({...devices["iPhone 13"],defaultBrowserType:"chromium",timezoneId:"America/New_York"});
@@ -11,11 +11,20 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
   const d=page.getByRole("dialog"), press=name=>d.getByRole("button",{name,exact:true}).click();
   const seed={version:2,accounts:[{id:"checking",name:"Checking",type:"Checking",opening:20000},{id:"savings",name:"Savings",type:"Savings",opening:0}],flex:null,routes:[],plans:[],tx:[{id:"paid-one",account:"checking",to:null,date:"2026-12-10",label:"Paid bill",amount:-4000,bill:"paid",occ:"2026-12-18",type:"bill"}],bills:[{id:"past",name:"Overdue bill",amount:6000,date:"2026-12-08",repeat:"once"},{id:"early",name:"Phone bill",amount:14000,date:"2026-12-24",repeat:"once"},{id:"late",name:"Next cycle bill",amount:9000,date:"2026-12-25",repeat:"once"},{id:"paid",name:"Paid bill",amount:4000,date:"2026-12-18",repeat:"once"}],legacy:[],preset:[]};
   await page.addInitScript(s=>{if(!sessionStorage.seed){localStorage.setItem("routebook.v2",JSON.stringify(s));sessionStorage.seed=1;}},seed);
+  // Relay the real auth cookie for the in-memory HTTP fixture; production always uses HTTPS.
+  let fixtureCookie="";
+  await page.route("http://localhost:8761/api/account",async route=>{
+   const request=route.request(), method=request.method();
+   const headers={"content-type":"application/json",origin:"http://localhost:8761",...(fixtureCookie?{cookie:fixtureCookie}:{})};
+   const response=await fetch(request.url(),{method,headers,...(method==="POST"?{body:request.postData()}:{} )});
+   const cookie=response.headers.get("set-cookie");if(cookie)fixtureCookie=cookie.split(";")[0];
+   await route.fulfill({status:response.status,contentType:"application/json",body:await response.text()});
+  });
   await page.goto("http://localhost:8761/#create");
   await page.getByLabel("Username").fill("testpaycheck"+Date.now());await page.getByLabel("Password",{exact:true}).fill("Example test pass 3750!");
   await page.locator('#auth-form [type="submit"]').click();await page.getByRole("button",{name:"Continue to Earnmap"}).click();
   await press("Move this device’s entries");await press("Move and back up");await d.getByText("Saved to your account",{exact:true}).waitFor();await press("Close");
-  await page.locator("nav #budget").click();await page.getByRole("button",{name:"+ Set up",exact:true}).click();
+  await page.locator("nav #budget").click();await page.getByRole("button",{name:"Set up paycheck",exact:true}).click();
   await d.getByLabel("Paycheck name").fill("Example employer");await d.getByLabel("Amount ($)",{exact:true}).fill("1250");
   await d.getByLabel("First payday").fill("2026-12-11");await press("Save schedule");
   await d.getByRole("alert").getByText("Choose a repeat frequency.").waitFor();
@@ -37,6 +46,8 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
   await press("Save paycheck");await d.waitFor({state:"hidden"});assert.equal(await card.count(),0);
   const actual=await page.evaluate(()=>{return document.querySelector('[data-balance-index="0"] .bankbalance').textContent;});assert.equal(actual,"$760.00");
   await page.locator("nav #budget").click();await page.getByRole("button",{name:/Overdue bill/}).waitFor();await page.getByRole("button",{name:/Phone bill/}).waitFor();
+  assert.match(await page.locator("#budget-payday .budget-cycle-metrics").innerText(),/Received\s+\$1,200\.00/);
+  assert.equal(await page.locator("#budget-payday .budget-left b").innerText(),"$1,000.00");
   await page.clock.setFixedTime(clock("2026-12-25"));await page.locator("nav #home").click();await card.getByText("$1,250.00",{exact:true}).waitFor();
   await page.locator("nav #budget").click();await page.getByRole("button",{name:"Edit schedule",exact:true}).click();
   await press("Repeat frequency");await press("Weekly");await press("Save schedule");

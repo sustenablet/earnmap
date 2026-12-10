@@ -585,3 +585,55 @@ body[data-auth="unlocked"] main { padding-bottom: calc(146px + env(safe-area-ins
 .balance-breakdown > div:last-child { border-bottom: 0; }
 .balance-breakdown dt { overflow-wrap: anywhere; }
 .balance-breakdown dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Budget: paycheck planner, period bills, and money activity. */
+.budget-payday{margin:0 0 22px;padding:16px;border:1px solid #e7e9e1;border-radius:24px;background:linear-gradient(160deg,#f8f9f5,#eeefe7);touch-action:pan-y}
+.budget-payday:focus{outline:none}.budget-payday:focus-visible{outline:2px solid var(--olive);outline-offset:3px}
+.budget-cycle-top,.budget-next-pay{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.budget-cycle-top h2{font-size:16px;margin:0;letter-spacing:-.02em}
+.budget-cycle-top .smallaction{min-height:44px;white-space:nowrap;padding-inline:3px;font-size:12px}
+.budget-payday>p{color:var(--mute);font-size:14px;margin:8px 0 14px}
+.budget-cycle-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;text-align:center;gap:8px;margin:10px 0 15px}
+.budget-cycle-nav div{min-width:0;overflow-wrap:anywhere}
+.budget-cycle-nav strong{display:block;font-size:16px}
+.budget-cycle-nav span{font-size:12px;color:var(--mute)}
+.budget-cycle-arrow{font-size:22px;min-height:44px;padding:0}
+.budget-cycle-arrow:disabled{opacity:.36}
+.budget-left{text-align:center;margin:0 0 14px}
+.budget-left small{display:block;color:var(--mute);font-size:13px;font-weight:650}
+.budget-left b{display:block;font-size:clamp(33px,11vw,48px);letter-spacing:-.065em;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.budget-left.is-short b,.budget-overdue{color:#a03b25}
+.budget-cycle-metrics{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0;padding:11px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.budget-cycle-metrics>div{text-align:center;min-width:0;padding:0 3px}
+.budget-cycle-metrics>div+div{border-left:1px solid var(--line)}
+.budget-cycle-metrics dt,.budget-next-pay span{font-size:12px;color:var(--mute)}
+.budget-cycle-metrics dd{margin:4px 0 0;font-size:clamp(13px,4vw,17px);font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.budget-next-pay{font-size:12px;margin-top:12px}
+.budget-confirm{width:100%;margin-top:12px;min-height:44px}
+.budget-period-bills{margin-bottom:22px}
+.budget-period-bills .segments{grid-template-columns:repeat(2,minmax(0,1fr))}
+.budget-bill-list,.budget-tools{border:1px solid var(--line);border-radius:18px;background:#fff}
+.budget-bill-list{overflow:hidden}
+.budget-bill-row{width:100%;display:grid;grid-template-columns:34px minmax(0,1fr) auto 9px;gap:9px;align-items:center;padding:10px 11px;text-align:left;min-height:60px}
+.budget-bill-row+.budget-bill-row{border-top:1px solid var(--line)}
+.budget-bill-row:focus-visible{outline-offset:-3px}
+.budget-bill-icon{display:grid;width:34px;height:34px;place-items:center;border-radius:10px;background:#eff0e9;color:#526044}
+.budget-bill-icon svg{width:17px;height:17px}
+.budget-bill-name{min-width:0;overflow-wrap:anywhere}
+.budget-bill-name b,.budget-bill-name small{display:block}
+.budget-bill-name b{font-size:14px}
+.budget-bill-name small,.budget-chev{font-size:12px;color:var(--mute)}
+.budget-bill-row strong{font-size:14px;font-variant-numeric:tabular-nums}
+.budget-tools{padding:0 12px 6px}
+.budget-tools .budget-actions{margin:6px 0 10px}
+.budget-tools .budget-month-link{background:#f6f6f2;border-radius:10px;padding-inline:10px;text-align:left;min-height:44px}
+.budget-split{margin-top:6px}
+.budget-fold{margin-top:5px}
+.budget-fold>summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:13px;font-weight:650;cursor:pointer;list-style:none}
+.budget-fold>summary::-webkit-details-marker{display:none}
+.budget-fold[open]>summary>span{transform:rotate(90deg)}
+.budget-fold>summary>span{font-size:17px;color:var(--mute)}
+
+body:has(.budget-tools) #quick-actions{display:none}
+.budget-quick{border:1px solid var(--line);min-width:44px;min-height:44px}
+.budget-quick svg{width:20px;height:20px}
