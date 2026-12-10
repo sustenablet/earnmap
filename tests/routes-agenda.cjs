@@ -1,7 +1,7 @@
 const {chromium,devices}=require("playwright"), assert=require("node:assert/strict");
 (async()=>{
  const binary=process.env.EARNMAP_CHROMIUM_MODULE?require(process.env.EARNMAP_CHROMIUM_MODULE):null, portable=binary?.default??binary;
- const browser=await chromium.launch(portable?{executablePath:await portable.executablePath(),args:portable.args.filter(x=>x!=="--disable-web-security")}:{});
+ const browser=await chromium.launch(portable?{executablePath:await portable.executablePath(),args:portable.args.filter(x=>x!=="--disable-web-security")}:process.env.EARNMAP_CHROMIUM_PATH?{executablePath:process.env.EARNMAP_CHROMIUM_PATH}:{});
  try{
   const p=await browser.newPage({...devices["iPhone 13"],defaultBrowserType:"chromium",timezoneId:"America/New_York"});
   const errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(6000);
@@ -10,7 +10,8 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
   const pending={id:"soon",date:"2026-12-11",pay:7500,minutes:150,startTime:"10:00"};
   const next={id:"january",date:"2027-01-02",pay:9000,minutes:180,startTime:"16:15"};
   const old={id:"old",date:"2026-12-08",pay:4100,minutes:90};
-  const state={version:2,accounts:[{id:"check",name:"Checking",type:"Checking",opening:0}],flex:"check",routes:[complete],scheduled:[pending,next,old],plans:[],tx:[],bills:[],legacy:[],preset:[]};
+  const sameDay=[{id:"same-a",date:complete.date,pay:5500,minutes:120,startTime:"15:00"},{id:"same-b",date:complete.date,pay:6200,minutes:150,startTime:"18:30"}];
+  const state={version:2,accounts:[{id:"check",name:"Checking",type:"Checking",opening:0}],flex:"check",routes:[complete],scheduled:[pending,next,old,...sameDay],plans:[],tx:[],bills:[],legacy:[],preset:[]};
   await p.route("**/api/account",route=>route.fulfill({json:route.request().method()==="GET"?{account:{id:"test",username:"agenda"}}:{state,revision:1}}));
   await p.goto("http://localhost:8761/");
   const btn=(name,root=p)=>root.getByRole("button",{name,exact:true}),d=p.getByRole("dialog");
@@ -19,22 +20,44 @@ const {chromium,devices}=require("playwright"), assert=require("node:assert/stri
   await p.locator("nav #routes").click();
   const week=p.getByRole("region",{name:"This week",exact:true});
   assert.equal(await week.locator(".routes-metrics dd").first().innerText(),"$38.00");
-  assert.equal(await week.locator(".route-scheduled-stats span").innerText(),"$116.00 expected · 4 h · 2 blocks");
-  assert.match(await week.locator(".route-estimate").innerText(),/Total est\.\s+\$154\.00/);
+  assert.equal(await week.locator(".route-scheduled-stats span").innerText(),"$233.00 expected · 8.5 h · 4 blocks");
+  assert.match(await week.locator(".route-estimate").innerText(),/Total est\.\s+\$271\.00/);
   assert.match(await week.locator(".route-chart-label").allTextContents().then(labels=>labels.join(" ")),/Fri: \$0\.00 earned, \$75\.00 expected/);
   await btn("History").click();
+  const periodLabel=p.locator(".routes-history-controls .route-period > b");
+  await btn("Previous period").click();
+  assert.equal(await periodLabel.innerText(),"Nov 30 – Dec 6, 2026");
+  const checkAlignment=()=>periodLabel.evaluate(el=>{
+   const range=document.createRange();range.selectNodeContents(el);
+   const text=range.getBoundingClientRect(), row=el.parentElement.getBoundingClientRect();
+   return Math.abs((text.left+text.right-row.left-row.right)/2)<1&&range.getClientRects().length===1;
+  });
+  assert.equal(await checkAlignment(),true);
+  await p.setViewportSize({width:320,height:720});
+  assert.equal(await checkAlignment(),true);
+  await p.setViewportSize({width:390,height:844});
+  await btn("Next period").click();
+
   assert.match(await p.locator(".routes-history-controls .route-scheduled-stats:not(.route-estimate)").innerText(),/expected/);
-  assert.equal(await p.locator(".route-estimate strong").innerText(),"$154.00");
+  assert.equal(await p.locator(".route-estimate strong").innerText(),"$271.00");
+  const mixed=p.locator('.route-day[data-route-day="2026-12-09"]'), rate=mixed.locator('.route-day-pay');
+  assert.equal(await rate.innerText(),"$155.00\nTotal est.");
+  assert.match(await mixed.locator("summary").innerText(),/1 block · 1.75 h · 2 scheduled/);
+  await mixed.locator("summary").click();
+  assert.equal(await mixed.locator(".route-day-entries button").count(),3);
+  assert.equal(await p.locator('.route-day[data-route-day="2026-12-11"] .route-day-pay').innerText(),"$75.00\nExpected");
   await options();
   assert.equal(await btn("All blocks",d).getAttribute("aria-pressed"),"true");
   assert.equal(await btn("Agenda view",d).count(),0);
   await btn("Upcoming",d).click();
-  assert.equal(await p.locator(".route-day").count(),1);
+  assert.equal(await p.locator(".route-day").count(),2);
   assert.equal(await p.locator(".route-day").first().getAttribute("data-route-day"),"2026-12-11");
-  assert.equal(await p.locator(".route-estimate strong").innerText(),"$154.00");
+  assert.equal(await rate.innerText(),"$117.00\nExpected");
+  assert.equal(await p.locator(".route-estimate strong").innerText(),"$271.00");
   await choose("Completed");
   assert.equal(await p.locator(".route-day").count(),1);
   assert.equal(await p.locator(".route-day").first().getAttribute("data-route-day"),"2026-12-09");
+  assert.equal(await rate.innerText(),"$38.00");
   await choose("All blocks");assert.equal(await p.locator(".route-day").count(),3);
   await choose("Calendar view");assert.equal(await p.locator(".route-calendar-grid [data-act=route-calendar-day]").count(),3);
   await btn("Month").click();await choose("Agenda view");

@@ -406,7 +406,7 @@ function routeBlockItems(blocks){
   item("Route #"+(++n),hours(r.minutes),m(r.pay),"route",r.id)).join("");
 }
 function routePeriodNav(label,step,older="older",newer="newer",limit=0){
- return '<div class="period line"><button type="button" class="secondary" data-act="'+older+'" aria-label="Previous period">‹</button><b>'+esc(label)+'</b><button type="button" '+(step>=limit?"disabled ":"")+'class="secondary" data-act="'+newer+'" aria-label="Next period">›</button></div>';
+ return '<div class="period route-period"><button type="button" class="secondary" data-act="'+older+'" aria-label="Previous period">‹</button><b>'+esc(label)+'</b><button type="button" '+(step>=limit?"disabled ":"")+'class="secondary" data-act="'+newer+'" aria-label="Next period">›</button></div>';
 }
 function routeCalendar(start,end,rows,agenda=false){
  const all=period==="all", [a,b,label]=all?dates("month",routeCalendarOffset):[start,end];
@@ -455,11 +455,11 @@ function routeDayGroups(rows,rangeKey){
  return [...days].map(([d,blocks])=>{
   const day=new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",year:"numeric"});
   const logged=blocks.filter(r=>!r.scheduled), scheduled=blocks.filter(r=>r.scheduled);
-  const total=logged.length?m(sum(logged,r=>r.pay)):m(sum(scheduled,r=>r.pay));
+  const total=m(sum(blocks,r=>r.pay)), payLabel=scheduled.length?(logged.length?"Total est.":"Expected"):"";
   const work=(logged.length?logged.length+' '+(logged.length===1?"block":"blocks")+' · '+hours(sum(logged,r=>r.minutes)):"")+
    (scheduled.length?(logged.length?" · ":"")+scheduled.length+" scheduled"+(logged.length?"":" · "+hours(sum(scheduled,r=>r.minutes))):"");
   const entries=routeBlockItems(blocks);
-  return '<details class="route-day" data-route-day="'+d+'"'+(routeHistoryOpen.has(d)?" open":"")+'><summary><span><b>'+esc(day)+'</b><small>'+work+'</small></span><b class="route-day-pay">'+total+(logged.length?"":'<small>Expected</small>')+'</b><span class="route-day-chevron" aria-hidden="true">'+icon("m7 10 5 5 5-5")+'</span></summary><div class="route-day-entries">'+entries+'</div></details>';
+  return '<details class="route-day" data-route-day="'+d+'"'+(routeHistoryOpen.has(d)?" open":"")+'><summary><span><b>'+esc(day)+'</b><small>'+work+'</small></span><b class="route-day-pay">'+total+(payLabel?'<small>'+payLabel+'</small>':"")+'</b><span class="route-day-chevron" aria-hidden="true">'+icon("m7 10 5 5 5-5")+'</span></summary><div class="route-day-entries">'+entries+'</div></details>';
  }).join("");
 }
 function routeWeekChart(start,todayDate,weekly,scheduled){
@@ -642,8 +642,9 @@ function routes(){
    (entries?'<div class="panel">'+entries+'</div>':nothing("No blocks logged today"))+'</section>';
  }
  const [a,b,when]=dates(period,offset),rows=historyBlocks(a,b),logged=rows.filter(r=>!r.scheduled),scheduled=rows.filter(r=>r.scheduled);
+ const weekLabel=period==="week"?(a.slice(0,4)===b.slice(0,4)?shortDate(a):display(a))+" – "+display(b):when;
  const controls=segments([["week","Week"],["month","Month"],["all","All time"]],period,"period")+
-  (period==="all"?'<div class="route-all-label"><b>All time</b></div>':routePeriodNav(when,offset,"older","newer",lastRoutePeriod(period)));
+  (period==="all"?'<div class="route-all-label"><b>All time</b></div>':routePeriodNav(weekLabel,offset,"older","newer",lastRoutePeriod(period)));
  const stats=(routeFilter!=="upcoming"?'<dl class="routes-metrics route-history-totals"><div><dt>Pay</dt><dd>'+m(sum(logged,r=>r.pay))+'</dd></div><div><dt>Hours</dt><dd>'+hours(sum(logged,r=>r.minutes))+'</dd></div><div><dt>Blocks</dt><dd>'+logged.length+'</dd></div></dl>':"")+scheduledMetrics(scheduled)+routeEstimate(sum(inRange(a,b),r=>r.pay),scheduledInRange(a,b));
  const agenda=routeHistoryView==="agenda"&&period==="month";
  const switcher='<button type="button" class="secondary route-view-switch" data-act="routes-options" aria-haspopup="dialog">View &amp; filter</button>';
